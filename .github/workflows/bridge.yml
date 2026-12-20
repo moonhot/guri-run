@@ -17,6 +17,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+      - name: 저장소 연결 확인
+        run: |
+          curl -sI https://repo.maven.apache.org/maven2/org/jetbrains/annotations/13.0/annotations-13.0.pom | head -3
+          curl -sI https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/annotations/13.0/annotations-13.0.pom | head -3
       - name: 압축 풀기
         run: unzip -q bridge.zip -d src
       - name: APK 만들기
