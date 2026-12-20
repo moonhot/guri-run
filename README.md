@@ -38,3 +38,9 @@
 0. index.html의 `?v=...` 숫자를 바꿔야 폰이 새 파일을 바로 받아 갑니다.
 1. 이 폴더의 파일을 고친 뒤 GitHub 저장소(moonhot/guri-run)에 같은 파일을 올리면 1~2분 뒤 반영됩니다.
 2. 데이터는 Firebase에 있어서 앱을 고쳐도 지워지지 않습니다.
+
+## 워치 기록 연결 (구리네 러닝 연결 앱)
+- 안드로이드 앱 소스: `bridge.zip` (안에 `bridge/` 프로젝트). 올리면 GitHub Actions(`.github/workflows/bridge.yml`)가 APK를 만들어 Releases에 올림
+- 설치 파일: https://github.com/moonhot/guri-run/releases/latest/download/guri-bridge.apk
+- 흐름: 헬스 커넥트에서 최근 30일 러닝 읽기 → GPX(메타데이터: 거리·시간·칼로리·심박·세션ID) → 공유 → 구리네 러닝(share_target, `sw.js`) → 자동 저장(`src:'sync'`, 같은 세션ID는 건너뜀)
+- 서명 키 `bridge/app/guri.jks`는 업데이트 설치가 되도록 고정한 개인용 키

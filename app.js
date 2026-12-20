@@ -389,7 +389,7 @@ ${r.who===S.me&&opts.length?`<label class="fl" for="rshoe">신은 러닝화</lab
   if(m.k==='plan')return sheet('계획 등록',`<form class="f" data-f="plan"><div class="two"><div><label for="pd">날짜</label><input id="pd" name="date" type="date" value="${m.d}" min="${TODAY}" required></div><div><label for="pt">시간</label><input id="pt" name="time" type="time" value="20:00" required></div></div>
 <div class="two"><div><label for="pk">거리(km)</label><input id="pk" name="km" type="number" step="0.5" min="0.5" value="5" required></div><div><label for="pkd">방식</label><select id="pkd" name="kind"><option>같이</option><option>각자</option></select></div></div>
 <label for="pm">메모</label><input id="pm" name="memo" maxlength="40" placeholder="예: 곡교천 한 바퀴"><div class="acts"><button class="btn pri">등록</button></div></form>`,{a:'day',d:m.d});
-  if(m.k==='run'){const p=S.pend,ok=p&&!p.err;return sheet('기록 직접 올리기',`<form class="f" data-f="run"><p class="lbl" style="margin:0">실제 앱에서는 워치 기록이 날씨와 함께 자동으로 들어와요. 빠진 기록만 올리세요.</p>
+  if(m.k==='run'){const p=S.pend,ok=p&&!p.err;return sheet('기록 직접 올리기',`<form class="f" data-f="run"><p class="lbl" style="margin:0">워치 기록은 '구리네 러닝 연결' 앱에서 보내면 자동으로 들어와요. 빠진 기록만 여기서 올리세요.</p>
 <label for="gpx">삼성 헬스 GPX 파일</label><input id="gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml">
 ${p?`<div class="prev">${p.err?esc(p.err):`읽었어요 · ${p.km.toFixed(2)}km · ${fmtT(p.sec)}`}</div>`:''}
 <div class="two"><div><label for="rd">날짜</label><input id="rd" name="date" type="date" value="${ok?p.date:m.d}" max="${TODAY}" required></div><div><label for="rti">시작 시각</label><input id="rti" name="time" type="time" value="${ok?p.time:'19:00'}"></div></div>
@@ -534,6 +534,34 @@ function parseGpx(txt){
   return {km,sec:t0&&t1?Math.max((t1-t0)/1000,1):0,route:ds(pts,300),thumb:ds(pts,40).map(p=>[+p[0].toFixed(4),+p[1].toFixed(4)]),splits,hr:hrs.length?Math.round(hrs.reduce((a,b)=>a+b,0)/hrs.length):0,date:t0?ymd(t0):TODAY,time:t0?pad(t0.getHours())+':'+pad(t0.getMinutes()):'19:00'};
 }
 
+/* 연결 앱에서 공유한 GPX 자동 저장 */
+function bridgeMeta(txt){try{const x=new DOMParser().parseFromString(txt,'application/xml'),d=x.getElementsByTagName('desc')[0];if(!d)return null;const m=JSON.parse(d.textContent);return m&&m.src==='guri-bridge'?m:null}catch(e){return null}}
+function runFromGpx(txt){
+  const m=bridgeMeta(txt),g=parseGpx(txt),ok=g&&!g.err;
+  if(m&&m.id&&S.runs.some(r=>r.hc===m.id))return 'dup';
+  if(!m&&!ok)return null;
+  const st=m&&m.start?new Date(m.start):null,km=(m&&m.km>0)?m.km:(ok?g.km:0),sec=(m&&m.sec>0)?m.sec:(ok?g.sec:0);
+  if(!(km>0)||!(sec>0))return null;
+  const ds=defShoe(S.me),r={id:uid(),who:S.me,date:st?ymd(st):g.date,time:st?pad(st.getHours())+':'+pad(st.getMinutes()):g.time,km:Math.round(km*100)/100,sec:Math.round(sec),hr:(m&&m.hr)||(ok?g.hr:0),kcal:(m&&m.kcal)||Math.round(km*68),thumb:ok?g.thumb:null,splits:ok?g.splits:[],likes:[],cm:[],src:m?'sync':'gpx',wx:null,shoe:ds?ds.id:''};
+  if(m)r.hc=m.id;
+  S.runs.push(r);
+  if(ok&&!DEMO&&window.Cloud)Cloud.saveRoute(r.id,g.route).catch(e=>console.warn('경로 저장',e));
+  runWX(r,ok?g.route[0]:null);
+  return r;
+}
+let imported=false;
+async function importShared(){
+  if(imported||!('caches' in window))return;imported=true;
+  let c;try{c=await caches.open('guri-share')}catch(e){return}
+  const ks=await c.keys();if(!ks.length){if(/shared=1/.test(location.search))history.replaceState(null,'',location.pathname);return}
+  const added=[];let dup=0;
+  for(const k of ks){try{const res=await c.match(k),r=runFromGpx(await res.text());if(r==='dup')dup++;else if(r)added.push(r)}catch(e){console.warn('공유 기록',e)}await c.delete(k)}
+  history.replaceState(null,'',location.pathname);
+  if(added.length){const last=added.slice().sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time))[0];S.tab='cal';S.modal={k:'runv',id:last.id};store();render();added.forEach((r,i)=>setTimeout(()=>askCoach(r),i*2500));const mine=S.runs.filter(x=>x.who===S.me).length,nk=(S.nk[S.me]||[])[0];if(!nk||mine%3===0)setTimeout(()=>askNick(S.me),4000)}
+  flash(added.length?`워치 기록 ${added.length}개를 저장했어요.${dup?` (이미 있는 ${dup}개는 건너뜀)`:''}`:dup?'이미 저장된 기록이에요.':'기록을 읽지 못했어요.');
+}
+function flash(msg){const d=document.createElement('div');d.textContent=msg;d.style.cssText='position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:#1c1c20;color:#fff;border:1px solid #ff6b1a;border-radius:12px;padding:10px 14px;font-size:13px;z-index:999;max-width:86vw;text-align:center';document.body.appendChild(d);setTimeout(()=>d.remove(),4200)}
+
 app.addEventListener('change',e=>{
   if(e.target.id==='rshoe'){const r=S.runs.find(x=>x.id===e.target.dataset.id);if(r){r.shoe=e.target.value;store();render()}return}
   const f=e.target.files?.[0];if(!f)return;
@@ -626,16 +654,19 @@ function startApp(){
   else if(window.Cloud&&Cloud.status==='ready'){S.me=Cloud.isAdmin?0:1;S.tWho=S.cWho=S.me}
   GATE=DEMO?'':window.Cloud?gate(Cloud.status):'<section class="card" style="text-align:center;padding:30px 18px;margin-top:30px"><h2>연결하지 못했어요</h2><p class="lbl" style="margin-top:8px">인터넷 연결을 확인하고 다시 열어 주세요.</p></section>';
   render();loadWX();
+  if(DEMO)setTimeout(importShared,300);
   if(DEMO||!window.Cloud)return;
   Cloud.on((type,data)=>{
     if(type==='status'){S.me=Cloud.isAdmin?0:1;S.tWho=S.cWho=S.me;GATE=gate(Cloud.status);render()}
     if(type==='state'){
       if(data){DK.forEach(k=>{if(data[k]!==undefined)S[k]=data[k]})}else{Object.assign(S,blank());Cloud.push(dataOf())}
       fixData();try{localStorage.setItem(LS,JSON.stringify(dataOf()))}catch(e){}
+      if(Cloud.status==='ready')setTimeout(importShared,300);
       const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&app.contains(a)){a.addEventListener('blur',()=>render(),{once:true})}else render();
     }
   });
 }
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(e=>console.warn('sw',e));
 if(window.Cloud||DEMO)startApp();else{window.addEventListener('cloud-ready',startApp,{once:true});setTimeout(()=>{if(!S)startApp()},8000)}
 
 }

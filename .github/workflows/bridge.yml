@@ -1,0 +1,33 @@
+name: 연결 앱 빌드
+on:
+  push:
+    paths: ['bridge.zip', '.github/workflows/bridge.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: 압축 풀기
+        run: unzip -q bridge.zip -d src
+      - name: APK 만들기
+        working-directory: src/bridge
+        run: gradle assembleRelease --no-daemon --stacktrace
+      - run: cp src/bridge/app/build/outputs/apk/release/app-release.apk guri-bridge.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: bridge-${{ github.run_number }}
+          name: 구리네 러닝 연결 ${{ github.run_number }}
+          body: 폰에서 guri-bridge.apk를 받아 설치하세요.
+          files: guri-bridge.apk
+          make_latest: true
