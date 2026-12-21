@@ -33,6 +33,12 @@ const HOME=(window.GURI_CONFIG&&GURI_CONFIG.home)||{name:'아산',lat:36.79,lon:
 let WX=null;
 const wcode=c=>c<=1?'맑음':c===2?'구름':c<=48?'흐림':(c>=71&&c<=77)||c===85||c===86?'눈':'비';
 async function loadWX(){try{const u=`https://api.open-meteo.com/v1/forecast?latitude=${HOME.lat}&longitude=${HOME.lon}&current=temperature_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FSeoul&forecast_days=1`;const j=await (await fetch(u)).json();WX={t:Math.round(j.current.temperature_2m),f:Math.round(j.current.apparent_temperature),c:wcode(j.current.weather_code),hi:Math.round(j.daily.temperature_2m_max[0]),lo:Math.round(j.daily.temperature_2m_min[0])};if(S&&S.tab==='home'&&!S.modal)render()}catch(e){console.warn('날씨',e)}}
+/* 앞으로 16일 시간별 예보 (계획용) */
+let FC=null,fcAt=0;
+async function loadFC(){if(FC&&Date.now()-fcAt<18e5)return FC;try{const u=`https://api.open-meteo.com/v1/forecast?latitude=${HOME.lat}&longitude=${HOME.lon}&hourly=temperature_2m,apparent_temperature,weather_code,precipitation_probability&timezone=Asia%2FSeoul&forecast_days=16`;const j=await (await fetch(u)).json(),h=j.hourly,m={};h.time.forEach((t,i)=>{m[t]={t:Math.round(h.temperature_2m[i]),f:Math.round(h.apparent_temperature[i]),c:wcode(h.weather_code[i]),p:h.precipitation_probability[i]}});FC=m;fcAt=Date.now();if(S&&(S.tab==='cal'||S.modal))render()}catch(e){console.warn('예보',e)}return FC}
+function fcAt2(d,tm){if(!FC||!d)return null;const hh=pad(Math.min(23,+((tm||'12:00').slice(0,2))||0));return FC[`${d}T${hh}:00`]||null}
+const fcTxt=w=>w?`${WXI[w.c]||''}<span class="num">${w.t}°</span> ${esc(w.c)}${w.p!=null&&w.p>=20?` · 강수확률 ${w.p}%`:''}`:'';
+function planWxHtml(d,tm){const w=fcAt2(d,tm);if(w)return `<div class="pwx">${fcTxt(w)}<span class="lbl"> · 체감 ${w.f}° · ${+tm.slice(0,2)}시 예보</span></div>`;const far=d&&(new Date(d)-new Date(TODAY))/864e5>15;return `<div class="pwx lbl">${far?'16일 뒤 날씨는 아직 예보가 없어요.':'날씨 예보 불러오는 중…'}</div>`}
 async function runWX(r,pt){try{const la=pt?pt[0]:HOME.lat,lo=pt?pt[1]:HOME.lon,old=(new Date(TODAY)-new Date(r.date))/864e5>60,host=old?'archive-api.open-meteo.com/v1/archive':'api.open-meteo.com/v1/forecast',u=`https://${host}?latitude=${la}&longitude=${lo}&hourly=temperature_2m,weather_code&start_date=${r.date}&end_date=${r.date}&timezone=Asia%2FSeoul`;const j=await (await fetch(u)).json(),hh=Math.min(23,+r.time.slice(0,2)||0),t=j.hourly&&j.hourly.temperature_2m[hh];if(t==null)throw new Error(j.reason||'날씨 없음');r.wx={t:Math.round(t),c:wcode(j.hourly.weather_code[hh])};store();render()}catch(e){console.warn('기록 날씨',e)}}
 
 /* 예시 데이터 (주소 뒤에 ?demo 를 붙이면 예시로 열림) */
@@ -264,12 +270,13 @@ const lastOther=x=>x.cm&&x.cm.length&&x.cm.at(-1).w!==S.me;
 const needP=p=>p.date>=TODAY&&((p.who!==S.me&&!p.re[S.me])||lastOther(p)),needR=r=>(new Date(TODAY)-new Date(r.date))/864e5<=7&&!!lastOther(r);
 function pending(){return [...S.plans.filter(needP),...S.runs.filter(needR)]}
 function calTab(){
+  if(!FC)loadFC();
   const PD=new Set(pending().map(x=>x.date));
   const [y,m]=monthOf(S.mon),days=new Date(y,m,0).getDate(),first=new Date(y,m-1,1).getDay();
   const R=S.runs.filter(r=>r.date.startsWith(`${y}-${pad(m)}`)),km=[0,1].map(i=>sum(R.filter(r=>r.who===i)));
   let cells='<span class="cd out"></span>'.repeat(first);
   for(let d=1;d<=days;d++){
-    const ds=`${y}-${pad(m)}-${pad(d)}`,rs=S.runs.filter(r=>r.date===ds).sort(byT),ps=S.plans.filter(p=>p.date===ds).sort(byT),w=rs.find(r=>r.wx)?.wx;
+    const ds=`${y}-${pad(m)}-${pad(d)}`,rs=S.runs.filter(r=>r.date===ds).sort(byT),ps=S.plans.filter(p=>p.date===ds).sort(byT),w=rs.find(r=>r.wx)?.wx||(ds>=TODAY?fcAt2(ds,ps[0]?ps[0].time:'12:00'):null);
     cells+=`<button class="cd${PD.has(ds)?' nt':''}${ds===TODAY?' today':''}${ds<TODAY?' past':''}" data-a="day" data-d="${ds}" aria-label="${m}월 ${d}일${rs.length?`, 합계 ${sum(rs).toFixed(1)}km`:''}${w?', '+wxTxt(w):''}${ps.length?`, 계획 ${ps.length}개`:''}"><span class="n"><span class="num">${d}</span>${w?WXI[w.c]||'':''}</span>${rs.length?[0,1].map(i=>{const k=sum(rs.filter(r=>r.who===i));return k?`<span class="ch r${i} num">${k.toFixed(1)}</span>`:'<span class="ch e">&nbsp;</span>'}).join(''):''}${ps.map(p=>`<span class="ch cp ${status(p)[0]} num">${esc(p.time)}</span>`).join('')}</button>`;
   }
   return `<section class="card"><div class="mh"><button class="ar" data-a="mon" data-v="-1" aria-label="지난달">‹</button><h2>${y}년 ${m}월</h2><button class="ar" data-a="mon" data-v="1" aria-label="다음달">›</button></div>
@@ -373,7 +380,7 @@ ${R.map(rline).join('\n')||'(없음)'}`);
 function cms(o,k){return `${o.cm.length?`<div class="cms">${o.cm.map(c=>`<p>${dot(c.w)}<b>${nm(c.w)}</b>${esc(c.t)}</p>`).join('')}</div>`:''}<form class="cf" data-f="cm" data-k="${k}" data-id="${o.id}"><input name="t" maxlength="80" placeholder="응원 댓글 달기" aria-label="댓글"><button>등록</button></form>`}
 function planCard(p){
   const [c,t]=status(p);
-  return `<div class="pl"><div class="tp"><span class="tm num">${esc(p.time)}</span><span class="ds">${p.km}km · ${esc(p.kind)}</span><span class="st2 ${c}">${t}</span></div>${needP(p)?`<div class="need">${p.who!==S.me&&!p.re[S.me]?'좋아요·싫어요를 눌러 주세요':'새 댓글이 있어요'}</div>`:''}
+  return `<div class="pl"><div class="tp"><span class="tm num">${esc(p.time)}</span><span class="ds">${p.km}km · ${esc(p.kind)}</span><span class="st2 ${c}">${t}</span></div>${fcAt2(p.date,p.time)?`<div class="pwx sm">${fcTxt(fcAt2(p.date,p.time))}</div>`:''}${needP(p)?`<div class="need">${p.who!==S.me&&!p.re[S.me]?'좋아요·싫어요를 눌러 주세요':'새 댓글이 있어요'}</div>`:''}
 <div class="memo">${p.memo?esc(p.memo):''}<span class="lbl"> · ${nm(p.who)} 제안</span></div>
 <div class="re"><button data-a="re" data-id="${p.id}" data-v="up" class="${p.re[S.me]==='up'?'on':''}">👍 좋아요</button><button data-a="re" data-id="${p.id}" data-v="down" class="${p.re[S.me]==='down'?'on':''}">👎 싫어요</button><span class="vs">${[0,1].map(i=>`${dot(i)}${p.re[i]==='up'?'👍':p.re[i]==='down'?'👎':'–'}`).join(' ')}</span>${p.who===S.me?`<button class="del" data-a="delplan" data-id="${p.id}">삭제</button>`:''}</div>${cms(p,'plan')}</div>`;
 }
@@ -406,7 +413,7 @@ ${r.who===S.me&&opts.length?`<label class="fl" for="rshoe">신은 러닝화</lab
 <div class="re"><button data-a="like" data-id="${r.id}" class="${r.likes.includes(S.me)?'on':''}">♥ 응원해요 ${r.likes.length}</button>${r.who===S.me?`<button class="del" data-a="delrun" data-id="${r.id}">삭제</button>`:''}</div>${cms(r,'run')}`,{a:'day',d:r.date})}
   if(m.k==='plan')return sheet('계획 등록',`<form class="f" data-f="plan"><div class="two"><div><label for="pd">날짜</label><input id="pd" name="date" type="date" value="${m.d}" min="${TODAY}" required></div><div><label for="pt">시간</label><input id="pt" name="time" type="time" value="20:00" required></div></div>
 <div class="two"><div><label for="pk">거리(km)</label><input id="pk" name="km" type="number" step="0.5" min="0.5" value="5" required></div><div><label for="pkd">방식</label><select id="pkd" name="kind"><option>같이</option><option>각자</option></select></div></div>
-<label for="pm">메모</label><input id="pm" name="memo" maxlength="40" placeholder="예: 곡교천 한 바퀴"><div class="acts"><button class="btn pri">등록</button></div></form>`,{a:'day',d:m.d});
+<div id="pwxbox">${planWxHtml(m.d,'20:00')}</div><label for="pm">메모</label><input id="pm" name="memo" maxlength="40" placeholder="예: 곡교천 한 바퀴"><div class="acts"><button class="btn pri">등록</button></div></form>`,{a:'day',d:m.d});
   if(m.k==='run'){const p=S.pend,ok=p&&!p.err;return sheet('기록 직접 올리기',`<form class="f" data-f="run"><p class="lbl" style="margin:0">워치 기록은 '구리네 러닝 연결' 앱에서 보내면 자동으로 들어와요. 빠진 기록만 여기서 올리세요.</p>
 <label for="gpx">삼성 헬스 GPX 파일</label><input id="gpx" type="file">
 ${p?`<div class="prev">${p.err?esc(p.err):`읽었어요 · ${p.km.toFixed(2)}km · ${fmtT(p.sec)}`}</div>`:''}
@@ -649,6 +656,7 @@ function addGpxRuns(txts,loud){
 }
 function flash(msg){const d=document.createElement('div');d.textContent=msg;d.style.cssText='position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:#1c1c20;color:#fff;border:1px solid #ff6b1a;border-radius:12px;padding:10px 14px;font-size:13px;z-index:999;max-width:86vw;text-align:center';document.body.appendChild(d);setTimeout(()=>d.remove(),4200)}
 
+app.addEventListener('input',e=>{if(e.target.id==='pd'||e.target.id==='pt'){const b=document.getElementById('pwxbox'),d=document.getElementById('pd'),t=document.getElementById('pt');if(b&&d&&t)b.innerHTML=planWxHtml(d.value,t.value||'20:00')}});
 app.addEventListener('change',e=>{
   if(e.target.id==='rshoe'){const r=S.runs.find(x=>x.id===e.target.dataset.id);if(r){r.shoe=e.target.value;store();render()}return}
   const f=e.target.files?.[0];if(!f)return;
