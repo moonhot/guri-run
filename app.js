@@ -187,7 +187,7 @@ function perRows(list,who,edit){
 function home(){
   const ws=wkStart(TODAY),E=evalWeek(ws),me=S.me,done=E.team.filter(m=>m.ok).length+E.per[me].filter(m=>m.ok).length;
   const X=WX;return `<section class="card wx">${X?WXI[X.c]||WXI['맑음']:WXI['구름']}<div class="tp num">${X?X.t+'°':'–'}</div><div style="flex:1"><div class="c">${X?esc(X.c):'날씨 불러오는 중'} · ${esc(HOME.name)}</div><div class="s">${X?`체감 ${X.f}° · 최고 ${X.hi}° / 최저 ${X.lo}°`:'&nbsp;'}</div></div></section>
-${goalCard()}
+${hcBanner()}${goalCard()}
 <section class="card"><div class="ttl"><h2>이번 주 미션</h2><span class="lbl">${done}/5 달성</span><button class="link" data-a="gomis">관리</button></div>
 <div class="grp">합동 미션</div>${stamps(E.team,false,'t')}
 <div class="grp">${dot(me)}${nm(me)}의 개인 미션</div>${perRows(E.per[me],me,false)}</section>`;
@@ -374,7 +374,7 @@ const runCard=r=>`<button class="rc" data-a="runv" data-id="${r.id}"><span class
 const sheet=(title,body,back)=>`<div class="ov" data-a="bg"><div class="sheet" role="dialog" aria-label="${esc(title.replace(/<[^>]+>/g,''))}"><div class="sh">${back?`<button class="x" data-a="${back.a}" data-d="${back.d||''}" data-id="${back.id||''}" aria-label="뒤로">‹</button>`:''}<h2>${title}</h2><button class="x" data-a="close" aria-label="닫기">✕</button></div>${body}</div></div>`;
 function modal(){
   const m=S.modal;if(!m)return '';
-  if(m.k==='acct')return sheet('내 계정',`<div class="lbl">${esc(window.Cloud&&Cloud.user?Cloud.user.email:'예시 모드')}</div><p class="note" style="margin:10px 0">${dot(S.me)}${nm(S.me)}(으)로 쓰고 있어요. 구리네 냉장고와 같은 계정이에요.</p><div class="acts"><button class="btn ghost" data-a="logout">로그아웃</button></div>`);
+  if(m.k==='acct')return sheet('내 계정',`<div class="lbl">${esc(window.Cloud&&Cloud.user?Cloud.user.email:'예시 모드')}</div><p class="note" style="margin:10px 0">${dot(S.me)}${nm(S.me)}(으)로 쓰고 있어요. 구리네 냉장고와 같은 계정이에요.</p><div class="acts">${NATIVE?'<button class="btn ghost" data-a="hcsync">워치 기록 다시 가져오기</button>':''}<button class="btn ghost" data-a="logout">로그아웃</button></div>`);
   if(m.k==='day'){const d=m.d,ps=S.plans.filter(p=>p.date===d).sort(byT),rs=S.runs.filter(r=>r.date===d).sort(byT),w=rs.find(r=>r.wx)?.wx;
     return sheet(`${md(d)} ${wd(d)}요일`,`${rs.length?`<div class="dsum">합계 <b class="num">${sum(rs).toFixed(1)} km</b>${w?`<span style="margin-left:auto;display:flex;align-items:center;gap:4px">${WXI[w.c]||''}${esc(wxTxt(w))}</span>`:''}</div>`:''}
 ${d>=TODAY?`<div class="sec2">러닝 계획</div>${ps.map(planCard).join('')||'<p class="empty">아직 계획이 없어요.</p>'}`:''}${rs.length||d<=TODAY?`<div class="sec2">뛴 기록</div>${rs.map(runCard).join('')||'<p class="empty">이날은 기록이 없어요.</p>'}`:''}
@@ -549,16 +549,39 @@ function runFromGpx(txt){
   runWX(r,ok?g.route[0]:null);
   return r;
 }
+/* 안드로이드 앱(구리네 러닝) 연결 */
+const NATIVE=window.GuriApp||null;
+let hcState='',syncBusy=false,lastSync=0;
+function nativeSync(force){if(!NATIVE||!S||DEMO)return;if(!window.Cloud||Cloud.status!=='ready')return;if(syncBusy||(!force&&Date.now()-lastSync<20000))return;syncBusy=true;lastSync=Date.now();try{NATIVE.sync(JSON.stringify(S.runs.filter(r=>r.hc).map(r=>r.hc)))}catch(e){syncBusy=false}}
+window.guriNative=(type,p)=>{
+  if(type==='token'){Cloud.loginToken(p).catch(e=>{const m=$('#lmsg');if(m)m.textContent='로그인하지 못했어요: '+(e.code||e.message)})}
+  else if(type==='signinError'){const m=$('#lmsg');if(m&&p)m.textContent='로그인하지 못했어요: '+p}
+  else if(type==='runs'){syncBusy=false;let a=[];try{a=JSON.parse(p)}catch(e){}if(a.length)addGpxRuns(a,false)}
+  else if(type==='health'){const was=hcState;hcState=p;if(p!=='ok')syncBusy=false;if(was!==p&&S&&S.tab==='home'&&!S.modal)render()}
+  else if(type==='syncError'){syncBusy=false;flash('워치 기록을 읽지 못했어요: '+p)}
+  else if(type==='resume'){nativeSync(false)}
+  else if(type==='saved'){const t=$('#toast');if(t)t.textContent=p==='ok'?'갤러리(구리네 러닝 앨범)에 저장했어요.':'저장하지 못했어요.'}
+};
+window.guriBack=()=>{if(!S)return false;if(S.modal){S.modal=null;render();return true}if(S.tab!=='home'){S.tab='home';render();return true}return false};
+function hcBanner(){if(!NATIVE||!hcState||hcState==='ok')return '';
+  const msg=hcState==='install'?['헬스 커넥트가 필요해요','설치하면 워치 러닝 기록이 자동으로 들어와요.','hcinst','설치하기']:hcState==='unavailable'?['헬스 커넥트를 쓸 수 없는 폰이에요','기록은 캘린더에서 직접 올려 주세요.','','']:['워치 기록 연결','권한을 허용하면 러닝 기록이 앱을 열 때마다 자동으로 들어와요.','hcperm','허용하기'];
+  return `<section class="card" style="border-color:var(--acc)"><div class="ttl"><h2>${msg[0]}</h2></div><p class="lbl" style="margin:6px 0 10px">${msg[1]}</p>${msg[2]?`<div class="acts"><button class="btn pri" data-a="${msg[2]}">${msg[3]}</button></div>`:''}</section>`}
+async function blobB64(b){const buf=new Uint8Array(await b.arrayBuffer());let s='';for(let i=0;i<buf.length;i+=0x8000)s+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));return btoa(s)}
 let imported=false;
 async function importShared(){
   if(imported||!('caches' in window))return;imported=true;
   let c;try{c=await caches.open('guri-share')}catch(e){return}
   const ks=await c.keys();if(!ks.length){if(/shared=1/.test(location.search))history.replaceState(null,'',location.pathname);return}
-  const added=[];let dup=0;
-  for(const k of ks){try{const res=await c.match(k),r=runFromGpx(await res.text());if(r==='dup')dup++;else if(r)added.push(r)}catch(e){console.warn('공유 기록',e)}await c.delete(k)}
+  const txts=[];
+  for(const k of ks){try{const res=await c.match(k);txts.push(await res.text())}catch(e){console.warn('공유 기록',e)}await c.delete(k)}
   history.replaceState(null,'',location.pathname);
+  addGpxRuns(txts,true);
+}
+function addGpxRuns(txts,loud){
+  const added=[];let dup=0;
+  for(const t of txts){try{const r=runFromGpx(t);if(r==='dup')dup++;else if(r)added.push(r)}catch(e){console.warn('기록',e)}}
   if(added.length){const last=added.slice().sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time))[0];S.tab='cal';S.modal={k:'runv',id:last.id};store();render();added.forEach((r,i)=>setTimeout(()=>askCoach(r),i*2500));const mine=S.runs.filter(x=>x.who===S.me).length,nk=(S.nk[S.me]||[])[0];if(!nk||mine%3===0)setTimeout(()=>askNick(S.me),4000)}
-  flash(added.length?`워치 기록 ${added.length}개를 저장했어요.${dup?` (이미 있는 ${dup}개는 건너뜀)`:''}`:dup?'이미 저장된 기록이에요.':'기록을 읽지 못했어요.');
+  if(added.length||loud)flash(added.length?`워치 기록 ${added.length}개를 저장했어요.${dup?` (이미 있는 ${dup}개는 건너뜀)`:''}`:dup?'이미 저장된 기록이에요.':'기록을 읽지 못했어요.');
 }
 function flash(msg){const d=document.createElement('div');d.textContent=msg;d.style.cssText='position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:#1c1c20;color:#fff;border:1px solid #ff6b1a;border-radius:12px;padding:10px 14px;font-size:13px;z-index:999;max-width:86vw;text-align:center';document.body.appendChild(d);setTimeout(()=>d.remove(),4200)}
 
@@ -573,14 +596,20 @@ document.addEventListener('click',async e=>{
   const a=b.dataset.a,id=b.dataset.id;
   if(a==='save'){
     if(!cardBlob)return;const t=$('#toast'),name=`오운완 ${S.ow?.d||TODAY}.jpg`;
+    if(NATIVE){t.textContent='저장하는 중…';NATIVE.saveImage(await blobB64(cardBlob),name.replace(/ /g,'_'));return}
     const u=URL.createObjectURL(cardBlob),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);t.textContent='다운로드 폴더(갤러리)에 저장했어요.';return;
   }
   if(a==='share'){
-    if(!cardBlob)return;const t=$('#toast'),f=new File([cardBlob],`오운완 ${S.ow?.d||TODAY}.jpg`,{type:'image/jpeg'});
+    if(!cardBlob)return;if(NATIVE){NATIVE.shareImage(await blobB64(cardBlob),`오운완_${S.ow?.d||TODAY}.jpg`);return}
+    const t=$('#toast'),f=new File([cardBlob],`오운완 ${S.ow?.d||TODAY}.jpg`,{type:'image/jpeg'});
     try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'오운완'});t.textContent='공유했어요.'}else t.textContent='이 기기에서는 공유가 안 돼요. 저장 버튼을 써 주세요.'}catch(e){if(e.name!=='AbortError')t.textContent='공유하지 못했어요.'}
     return;
   }
-  if(a==='logout'){if(window.Cloud)Cloud.logout();return}
+  if(a==='logout'){if(window.Cloud)Cloud.logout();if(NATIVE)NATIVE.signOut();S.modal=null;return}
+  if(a==='hcperm'){if(NATIVE)NATIVE.requestHealth();return}
+  if(a==='hcinst'){if(NATIVE)NATIVE.installHealth();return}
+  if(a==='hcsync'){if(NATIVE){NATIVE.forgetSynced();S.modal=null;render();flash('워치 기록을 다시 확인하고 있어요.');nativeSync(true)}return}
+  if(a==='login'&&NATIVE){const m=$('#lmsg');if(m)m.textContent='';NATIVE.signIn();return}
   if(a==='login'){if(window.Cloud)Cloud.login().catch(e=>{const m=$('#lmsg');if(m)m.textContent='로그인하지 못했어요: '+(e.code||e.message)});return}
   if(a==='coach'){askCoach(S.runs.find(x=>x.id===id));return}
   if(a==='airec'){if(S.recing==null)askRec(+b.dataset.i);return}
@@ -661,7 +690,7 @@ function startApp(){
     if(type==='state'){
       if(data){DK.forEach(k=>{if(data[k]!==undefined)S[k]=data[k]})}else{Object.assign(S,blank());Cloud.push(dataOf())}
       fixData();try{localStorage.setItem(LS,JSON.stringify(dataOf()))}catch(e){}
-      if(Cloud.status==='ready')setTimeout(importShared,300);
+      if(Cloud.status==='ready'){setTimeout(importShared,300);setTimeout(()=>nativeSync(false),800)}
       const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&app.contains(a)){a.addEventListener('blur',()=>render(),{once:true})}else render();
     }
   });

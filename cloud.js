@@ -1,6 +1,6 @@
 // 구리네 러닝 — 로그인, 두 기기 동기화(Firebase), AI(Gemini), 경로 저장
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signInWithCredential, getRedirectResult, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, doc, collection, onSnapshot, setDoc, getDoc, getDocFromServer, deleteDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
 const cfg = window.GURI_CONFIG;
@@ -40,6 +40,7 @@ const Cloud = {
       }
     }
   },
+  loginToken(t) { return signInWithCredential(auth, GoogleAuthProvider.credential(t)); },
   logout() { return signOut(auth); },
 
   // 관리자: 승인·거절·내보내기

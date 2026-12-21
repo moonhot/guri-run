@@ -39,8 +39,11 @@
 1. 이 폴더의 파일을 고친 뒤 GitHub 저장소(moonhot/guri-run)에 같은 파일을 올리면 1~2분 뒤 반영됩니다.
 2. 데이터는 Firebase에 있어서 앱을 고쳐도 지워지지 않습니다.
 
-## 워치 기록 연결 (구리네 러닝 연결 앱)
-- 안드로이드 앱 소스: `bridge.zip` (안에 `bridge/` 프로젝트). 올리면 GitHub Actions(`.github/workflows/bridge.yml`)가 APK를 만들어 Releases에 올림
-- 설치 파일: https://github.com/moonhot/guri-run/releases/latest/download/guri-bridge.apk
-- 흐름: 헬스 커넥트에서 최근 30일 러닝 읽기 → GPX(메타데이터: 거리·시간·칼로리·심박·세션ID) → 공유 → 구리네 러닝(share_target, `sw.js`) → 자동 저장(`src:'sync'`, 같은 세션ID는 건너뜀)
-- 서명 키 `bridge/app/guri.jks`는 업데이트 설치가 되도록 고정한 개인용 키
+## 안드로이드 앱 (구리네 러닝)
+- 소스: `bridge.zip` (안에 `bridge/` 프로젝트, 패키지 com.moonhot.gurirun). 올리면 GitHub Actions(`.github/workflows/bridge.yml`)가 APK를 만들어 Releases에 올림
+- 설치 파일: https://github.com/moonhot/guri-run/releases/latest/download/guri-run.apk
+- 앱 안에서 이 웹 화면을 그대로 열고(WebView), `window.GuriApp`으로 구글 로그인·헬스 커넥트·사진 저장을 해 줌
+- 앱을 열 때마다 헬스 커넥트 최근 30일 러닝 중 새 기록을 GPX로 만들어 웹으로 넘김 → `addGpxRuns`가 저장(같은 세션ID는 건너뜀)
+- 구글 로그인: Credential Manager로 받은 ID 토큰 → `Cloud.loginToken` (Firebase에 안드로이드 앱 등록 + SHA-1 필요)
+- 서명 키 SHA-1: 9C:6B:61:1C:B1:A4:8D:C8:59:7C:4C:C8:BB:13:70:78:A0:4C:01:8F (`bridge/app/guri.jks`, 업데이트 설치용 고정 키)
+- 웹 브라우저에서 쓸 때는 공유(share_target, `sw.js`)로 GPX를 받는 방식도 그대로 남아 있음

@@ -1,4 +1,4 @@
-name: 연결 앱 빌드
+name: 안드로이드 앱 빌드
 on:
   push:
     paths: ['bridge.zip', '.github/workflows/bridge.yml']
@@ -26,11 +26,11 @@ jobs:
       - name: APK 만들기
         working-directory: src/bridge
         run: gradle assembleRelease --no-daemon --stacktrace
-      - run: cp src/bridge/app/build/outputs/apk/release/app-release.apk guri-bridge.apk
+      - run: cp src/bridge/app/build/outputs/apk/release/app-release.apk guri-run.apk
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: bridge-${{ github.run_number }}
-          name: 구리네 러닝 연결 ${{ github.run_number }}
-          body: 폰에서 guri-bridge.apk를 받아 설치하세요.
-          files: guri-bridge.apk
+          tag_name: app-${{ github.run_number }}
+          name: 구리네 러닝 안드로이드 ${{ github.run_number }}
+          body: 폰에서 guri-run.apk를 받아 설치하세요.
+          files: guri-run.apk
           make_latest: true
