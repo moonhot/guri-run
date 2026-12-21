@@ -76,9 +76,9 @@ function sample(){
       {id:'p2',date:addD(TODAY,3),time:'07:00',km:3,kind:'각자',who:1,memo:'출근 전 가볍게',re:{0:'down',1:'up'},cm:[{w:0,t:'아침은 너무 추워 ㅠ 저녁 어때?'}]},
       {id:'p3',date:addD(TODAY,5),time:'09:00',km:10,kind:'같이',who:0,memo:'주말 장거리',re:{0:'up',1:null},cm:[]}]};
 }
-const DK=['names','runs','plans','shoes','wcfg','mcfg','mgoal','nk','report','equip','owTag'];
+const DK=['names','runs','plans','shoes','wcfg','mcfg','mgoal','nk','report','equip','owTag','maxhr'];
 const dataOf=()=>Object.fromEntries(DK.map(k=>[k,S[k]]));
-function blank(){return {names:(window.GURI_CONFIG&&GURI_CONFIG.names)||['문학','승현'],runs:[],plans:[],shoes:[],wcfg:{},mcfg:{},mgoal:{},nk:{0:[],1:[]},report:{},equip:[null,null],owTag:['title','title']}}
+function blank(){return {names:(window.GURI_CONFIG&&GURI_CONFIG.names)||['문학','승현'],runs:[],plans:[],shoes:[],wcfg:{},mcfg:{},mgoal:{},nk:{0:[],1:[]},report:{},equip:[null,null],owTag:['title','title'],maxhr:{0:188,1:190}}}
 function fixData(){const b=blank();DK.forEach(k=>{if(S[k]==null)S[k]=b[k]});if(!S.nk[0])S.nk[0]=[];if(!S.nk[1])S.nk[1]=[]}
 function store(){try{localStorage.setItem(LS,JSON.stringify(dataOf()))}catch(e){}if(!DEMO&&window.Cloud)Cloud.push(dataOf())}
 function load(){let o=null;try{o=JSON.parse(localStorage.getItem(LS))}catch(e){}return o&&o.runs?o:null}
@@ -288,12 +288,14 @@ ${s.who===S.me?`<div class="sacts">${!s.ret&&!s.def?`<button data-a="sdef" data-
 }
 
 /* AI: 코치 · 미션 추천 · 별명 (실제 앱: Gemini / 시험판: Claude) */
-const rline=x=>`${x.date}(${wd(x.date)}) ${x.time} ${x.km.toFixed(2)}km ${fmtT(x.sec)} 페이스 ${paceS(x.sec,x.km)}${x.hr?' 심박 '+x.hr:''}${x.wx?' '+x.wx.c+' '+x.wx.t+'°':''}`;
+const rline=x=>`${x.date}(${wd(x.date)}) ${x.time} ${x.km.toFixed(2)}km ${fmtT(x.sec)} 페이스 ${paceS(x.sec,x.km)}${x.hr?' 심박 '+x.hr:''}${x.cad?' 케이던스 '+x.cad:''}${x.wx?' '+x.wx.c+' '+x.wx.t+'°':''}`;
+const rdetail=x=>{const a=[];if(x.splits&&x.splits.length)a.push('1km 구간 페이스: '+x.splits.map(t=>paceS(t,1)).join(', '));if(x.hrb){const z=zoneSec(x.hrb,maxHr(x.who)),t=z.reduce((p,q)=>p+q,0);if(t)a.push('심박 구간 비율(1~5): '+z.map(v=>Math.round(v/t*100)+'%').join(' / '))}if(x.elev)a.push('누적 상승 '+x.elev+'m');return a.join('\n')};
 function prevRuns(r,n=5){return S.runs.filter(x=>x.who===r.who&&x.id!==r.id&&(x.date+x.time)<(r.date+r.time)).sort(byT).slice(-n)}
 function coachPrompt(r){return `너는 친근한 한국어 러닝 코치야. '새 기록'을 같은 사람의 '최근 기록'과 비교해.
-fb: 비교 피드백 한 문장(55자 이내, 숫자 근거 1개, 칭찬 위주). next: 앞으로의 운동 방향 한 문장(40자 이내). 과장·의학 조언·이모지 금지.
+fb: 비교 피드백 한 문장(55자 이내, 숫자 근거 1개, 칭찬 위주, 구간 페이스나 심박 구간이 있으면 활용). next: 앞으로의 운동 방향 한 문장(40자 이내). 과장·의학 조언·이모지 금지.
 JSON만: {"fb":"...","next":"..."}
 새 기록: ${rline(r)}
+${rdetail(r)}
 최근 기록:
 ${prevRuns(r).map(rline).join('\n')||'(없음)'}`}
 function ruleCoach(r){
@@ -374,15 +376,25 @@ const runCard=r=>`<button class="rc" data-a="runv" data-id="${r.id}"><span class
 const sheet=(title,body,back)=>`<div class="ov" data-a="bg"><div class="sheet" role="dialog" aria-label="${esc(title.replace(/<[^>]+>/g,''))}"><div class="sh">${back?`<button class="x" data-a="${back.a}" data-d="${back.d||''}" data-id="${back.id||''}" aria-label="뒤로">‹</button>`:''}<h2>${title}</h2><button class="x" data-a="close" aria-label="닫기">✕</button></div>${body}</div></div>`;
 function modal(){
   const m=S.modal;if(!m)return '';
-  if(m.k==='acct')return sheet('내 계정',`<div class="lbl">${esc(window.Cloud&&Cloud.user?Cloud.user.email:'예시 모드')}</div><p class="note" style="margin:10px 0">${dot(S.me)}${nm(S.me)}(으)로 쓰고 있어요. 구리네 냉장고와 같은 계정이에요.</p><div class="acts">${NATIVE?'<button class="btn ghost" data-a="hcsync">워치 기록 다시 가져오기</button>':''}<button class="btn ghost" data-a="logout">로그아웃</button></div>`);
+  if(m.k==='acct')return sheet('내 계정',`<div class="lbl">${esc(window.Cloud&&Cloud.user?Cloud.user.email:'예시 모드')}</div><p class="note" style="margin:10px 0">${dot(S.me)}${nm(S.me)}(으)로 쓰고 있어요. 구리네 냉장고와 같은 계정이에요.</p><form class="f" data-f="maxhr" style="margin-top:6px"><label for="mxh">최대 심박수 (심박수 구간 기준)</label><div class="two"><div><input id="mxh" name="v" type="number" min="120" max="230" value="${maxHr(S.me)}"></div><div><button class="btn ghost" style="width:100%">저장</button></div></div><p class="lbl" style="margin-top:6px">삼성 헬스 → 심박수 구간에 나오는 '최대' 숫자를 넣으면 같은 구간으로 맞춰져요.</p></form>
+<div class="acts">${NATIVE?'<button class="btn ghost" data-a="hcsync">워치 기록 다시 가져오기</button>':''}<button class="btn ghost" data-a="logout">로그아웃</button></div>`);
   if(m.k==='day'){const d=m.d,ps=S.plans.filter(p=>p.date===d).sort(byT),rs=S.runs.filter(r=>r.date===d).sort(byT),w=rs.find(r=>r.wx)?.wx;
     return sheet(`${md(d)} ${wd(d)}요일`,`${rs.length?`<div class="dsum">합계 <b class="num">${sum(rs).toFixed(1)} km</b>${w?`<span style="margin-left:auto;display:flex;align-items:center;gap:4px">${WXI[w.c]||''}${esc(wxTxt(w))}</span>`:''}</div>`:''}
 ${d>=TODAY?`<div class="sec2">러닝 계획</div>${ps.map(planCard).join('')||'<p class="empty">아직 계획이 없어요.</p>'}`:''}${rs.length||d<=TODAY?`<div class="sec2">뛴 기록</div>${rs.map(runCard).join('')||'<p class="empty">이날은 기록이 없어요.</p>'}`:''}
 <div class="acts">${d>=TODAY?`<button class="btn pri" data-a="addplan" data-d="${d}">계획 등록</button>`:''}${d<=TODAY?`<button class="btn ghost" data-a="addrun" data-d="${d}">기록 직접 올리기</button>`:''}</div>`)}
-  if(m.k==='runv'){const r=S.runs.find(x=>x.id===m.id);if(!r)return '';const sh=shoeOf(r),opts=S.shoes.filter(s=>s.who===r.who&&(!s.ret||s.id===r.shoe));
+  if(m.k==='runv'){const r=S.runs.find(x=>x.id===m.id);if(!r)return '';const sh=shoeOf(r),opts=S.shoes.filter(s=>s.who===r.who&&(!s.ret||s.id===r.shoe)),tab=S.rvTab||'map',mx=maxHr(r.who);
+    const cell=(l,v,c)=>`<div><span style="color:${c}">${l}</span><b class="num">${v}</b></div>`;
+    const sp=r.splits||[],shr=r.splitHr||[],rows=sp.map((t,i)=>[i+1,t,1,shr[i]||0]);if(r.splitLast)rows.push([rows.length+1,r.splitLast[1],r.splitLast[0],r.splitLast[2]]);
+    const best=sp.length?sp.indexOf(Math.min(...sp)):-1,zs=r.hrb?zoneSec(r.hrb,mx):null,zt=zs?zs.reduce((a,b)=>a+b,0):0,zb=zoneB(mx);
     return sheet(`${dot(r.who)}${nm(r.who)}${tb(r.who)}`,`<div class="lbl" style="margin-bottom:10px">${md(r.date)} ${wd(r.date)}요일 ${esc(r.time)} · ${r.src==='sync'?'워치에서 자동으로 들어옴':r.src==='gpx'?'GPX':'직접 입력'}</div>
-<div class="map" id="lmap" data-id="${r.id}" data-who="${r.who}">${routeSvg(r.thumb,400,250,COL[r.who],5)}</div>
-<div class="stats"><div>거리<b class="num">${r.km.toFixed(2)} km</b></div><div>시간<b class="num">${fmtT(r.sec)}</b></div><div>평균 페이스<b class="num">${paceS(r.sec,r.km)}</b></div><div>심박 · 칼로리<b class="num">${r.hr||'–'} · ${r.kcal||'–'}</b></div><div>그날 날씨<b>${r.wx?`${WXI[r.wx.c]||''} <span class="num">${r.wx.t}°</span> <span style="font-size:13px">${esc(r.wx.c)}</span>`:'–'}</b></div><div>러닝화<b style="font-size:13px;line-height:1.35;margin-top:4px">${sh?esc(sh.name):'–'}</b></div></div>
+<div class="rvh"><span class="num">${r.km.toFixed(2)}</span> km</div>
+<div class="sec2">운동 상세정보</div>
+<div class="stats rv">${cell('운동 시간',fmtT(r.sec),'#5ec8ff')}${cell('평균 페이스',paceS(r.sec,r.km)+'<small>/km</small>','#3fd6c6')}${cell('평균 심박수',r.hr?r.hr+'<small>bpm</small>':'–','#ff5c8a')}${cell('운동 칼로리',r.kcal?r.kcal+'<small>kcal</small>':'–','#b48cff')}${r.cad?cell('평균 케이던스',r.cad+'<small>spm</small>','#ff8de0'):''}${r.elev!=null&&(r.cad||r.elev)?cell('총 누적 상승',(r.elev||0)+'<small>m</small>','#a6e22e'):''}
+<div><span>그날 날씨</span><b>${r.wx?`${WXI[r.wx.c]||''} <span class="num">${r.wx.t}°</span> <span style="font-size:13px">${esc(r.wx.c)}</span>`:'–'}</b></div><div><span>러닝화</span><b style="font-size:13px;line-height:1.35;margin-top:4px">${sh?esc(sh.name):'–'}</b></div></div>
+<div class="rvtab"><button data-a="rvtab" data-t="map" class="${tab==='map'?'on':''}">지도</button><button data-a="rvtab" data-t="chart" class="${tab==='chart'?'on':''}">차트</button>${tab==='chart'?`<span class="lg"><i style="background:#22c3d6"></i>페이스<i style="background:linear-gradient(90deg,#3ccf2e,#f5d90a,#ff7a1a)"></i>심박수</span>`:''}</div>
+${tab==='map'?`<div class="map" id="lmap" data-id="${r.id}" data-who="${r.who}">${routeSvg(r.thumb,400,250,COL[r.who],5)}</div>`:`<div class="rchart" id="rchart" data-id="${r.id}" data-who="${r.who}"><p class="ld" style="padding:40px 0;text-align:center">차트 불러오는 중…</p></div>`}
+${rows.length?`<div class="sec2">구간기록</div><table class="spl"><thead><tr><th></th><th>시간</th><th>거리</th><th>심박수</th><th>페이스</th></tr></thead><tbody>${rows.map((x,i)=>`<tr class="${i===best?'best':''}"><td>${x[0]}</td><td class="num">${fmtT(x[1])}</td><td class="num">${x[2].toFixed(2)}</td><td class="num">${x[3]||'–'}</td><td class="num">${paceS(x[1],x[2])}</td></tr>`).join('')}</tbody></table>`:''}
+${zs&&zt?`<div class="sec2" style="display:flex;align-items:center">심박수 구간<button class="link" style="margin-left:auto" data-a="me">최대 ${mx}bpm 기준</button></div><div class="zones">${[4,3,2,1,0].map(k=>`<div class="zr"><span class="zn">${k+1}</span><span class="zl">${ZN[k]}</span><span class="zbar"><i style="width:${zs[k]?Math.max(4,zs[k]/zt*100):0}%;background:${ZC[k]}"></i></span><span class="zt num">${zs[k]?fmtT(zs[k]):''}</span><span class="zrng">${zb[k][0]}-${zb[k][1]}</span></div>`).join('')}</div>`:''}
 <div class="coach"><div class="ch2"><span class="ai">AI</span>러닝 코치${r.coach?`<span class="src">${esc(r.coach.src)}</span>`:''}</div>${S.coaching===r.id?'<p class="ld">기록을 비교하고 있어요…</p>':r.coach?`<p class="fb">${esc(r.coach.fb)}</p>${r.coach.next?`<p class="nx"><b>다음엔</b>${esc(r.coach.next)}</p>`:''}`:'<p class="ld">아직 코멘트가 없어요.</p>'}${S.coaching===r.id?'':`<button class="rg" data-a="coach" data-id="${r.id}">${r.coach?'코멘트 다시 받기':'코멘트 받기'}</button>`}</div>
 ${r.who===S.me&&opts.length?`<label class="fl" for="rshoe">신은 러닝화</label><select class="sel" id="rshoe" data-id="${r.id}">${opts.map(s=>`<option value="${s.id}"${s.id===r.shoe?' selected':''}>${esc(s.name)}</option>`).join('')}</select>`:''}
 <div class="re"><button data-a="like" data-id="${r.id}" class="${r.likes.includes(S.me)?'on':''}">♥ 응원해요 ${r.likes.length}</button>${r.who===S.me?`<button class="del" data-a="delrun" data-id="${r.id}">삭제</button>`:''}</div>${cms(r,'run')}`,{a:'day',d:r.date})}
@@ -517,14 +529,34 @@ function render(){
   if(GATE){app.innerHTML=GATE;return}
   app.innerHTML=(S.tab==='cal'?calTab():S.tab==='ch'?chTab():S.tab==='ow'?owTab():S.tab==='shoe'?shoeTab():home())+modal();
   if(S.tab==='ow')refreshCard();
-  initMap();
+  initMap();fillChart();
 }
+const SER={};
+function saveSeries(r,ser){SER[r.id]=ser;if(!DEMO&&window.Cloud)Cloud.saveRoute(r.id+'-s',ser).catch(e=>console.warn('차트 저장',e))}
+async function loadSeries(id){if(SER[id])return SER[id];if(DEMO||!window.Cloud)return null;const s=await Cloud.getRoute(id+'-s').catch(()=>null);if(s)SER[id]=s;return s}
+function chartSvg(ser,who){
+  const W=340,H=150,P=6,ts=ser.map(x=>x[0]),t1=Math.max(...ts)||1,X=t=>P+(W-2*P)*t/t1;
+  const pc=ser.filter(x=>x[2]),hr=ser.filter(x=>x[1]);let out='';
+  if(pc.length>1){const v=pc.map(x=>x[2]).sort((a,b)=>a-b),lo=v[Math.floor(v.length*.05)],hi=v[Math.floor(v.length*.95)]||lo+1,Y=p=>H-P-(H-2*P)*(1-(Math.min(Math.max(p,lo),hi)-lo)/((hi-lo)||1))*.85;
+    const d=pc.map((x,i)=>(i?'L':'M')+X(x[0]).toFixed(1)+' '+Y(x[2]).toFixed(1)).join('');
+    out+=`<path d="${d}L${X(pc.at(-1)[0]).toFixed(1)} ${H}L${X(pc[0][0]).toFixed(1)} ${H}Z" fill="#22c3d633"/><path d="${d}" fill="none" stroke="#22c3d6" stroke-width="2"/>`}
+  if(hr.length>1){const v=hr.map(x=>x[1]),lo=Math.min(...v)-5,hi=Math.max(...v)+5,Y=b=>H-P-(H-2*P)*(b-lo)/(hi-lo),mx=maxHr(who);
+    for(let i=1;i<hr.length;i++){const z=zoneOf(hr[i][1],mx);out+=`<line x1="${X(hr[i-1][0]).toFixed(1)}" y1="${Y(hr[i-1][1]).toFixed(1)}" x2="${X(hr[i][0]).toFixed(1)}" y2="${Y(hr[i][1]).toFixed(1)}" stroke="${z>=0?ZC[z]:'#7f93a8'}" stroke-width="2" stroke-linecap="round"/>`}}
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${out}</svg>`}
+async function fillChart(){const el=document.getElementById('rchart');if(!el)return;const id=el.dataset.id,who=+el.dataset.who,ser=await loadSeries(id),el2=document.getElementById('rchart');if(!el2||el2.dataset.id!==id)return;el2.innerHTML=ser&&ser.length>1?chartSvg(ser,who):'<p class="empty" style="padding:40px 0;text-align:center">차트 데이터가 없는 기록이에요.<br>GPX나 워치 기록으로 올리면 보여요.</p>'}
 let lmap=null;
-async function initMap(){const el=document.getElementById('lmap');if(lmap){lmap.remove();lmap=null}if(!el||!window.L)return;const id=el.dataset.id,who=+el.dataset.who,r=S.runs.find(x=>x.id===id);const rt=(await (window.Cloud&&!DEMO?Cloud.getRoute(id).catch(()=>null):null))||r?.thumb;const el2=document.getElementById('lmap');if(!rt||rt.length<2||!el2||el2.dataset.id!==id)return;el2.innerHTML='';lmap=L.map(el2,{zoomControl:false,attributionControl:true});(ESRI?L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{attribution:TILE_ATTR,maxNativeZoom:16,maxZoom:19}):L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:TILE_ATTR,subdomains:'abcd',maxZoom:19})).addTo(lmap);const pl=L.polyline(rt,{color:COL[who],weight:4}).addTo(lmap);L.circleMarker(rt[0],{radius:5,color:'#fff',fillColor:'#fff',fillOpacity:1}).addTo(lmap);L.circleMarker(rt.at(-1),{radius:5,color:'#111',fillColor:COL[who],fillOpacity:1}).addTo(lmap);lmap.fitBounds(pl.getBounds(),{padding:[20,20]})}
+async function initMap(){const el=document.getElementById('lmap');if(lmap){lmap.remove();lmap=null}if(!el||!window.L)return;const id=el.dataset.id,who=+el.dataset.who,r=S.runs.find(x=>x.id===id);const rt=(await (window.Cloud&&!DEMO?Cloud.getRoute(id).catch(()=>null):null))||r?.thumb;const el2=document.getElementById('lmap');if(!rt||rt.length<2||!el2||el2.dataset.id!==id||el2._leaflet_id)return;el2.innerHTML='';lmap=L.map(el2,{zoomControl:false,attributionControl:true});(ESRI?L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{attribution:TILE_ATTR,maxNativeZoom:16,maxZoom:19}):L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:TILE_ATTR,subdomains:'abcd',maxZoom:19})).addTo(lmap);const pl=L.polyline(rt,{color:COL[who],weight:4}).addTo(lmap);L.circleMarker(rt[0],{radius:5,color:'#fff',fillColor:'#fff',fillOpacity:1}).addTo(lmap);L.circleMarker(rt.at(-1),{radius:5,color:'#111',fillColor:COL[who],fillOpacity:1}).addTo(lmap);lmap.fitBounds(pl.getBounds(),{padding:[20,20]})}
 
 /* GPX */
 /* GPX */
 function hav(a,b){const R=6371,r=x=>x*Math.PI/180,dl=r(b[0]-a[0]),dn=r(b[1]-a[1]),h=Math.sin(dl/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+/* 심박 기록 → {bpm:초} (1bpm 단위) */
+function hrHist(tv){const h={};for(let i=1;i<tv.length;i++){const [t,v]=tv[i],pt=tv[i-1][0];if(!v||t==null||pt==null)continue;const dt=Math.min(10,t-pt);if(dt>0)h[v]=(h[v]||0)+dt}for(const k in h)h[k]=Math.round(h[k]);return h}
+const ZP=[.5,.6,.7,.8,.9,1],ZN=['저강도 운동','체중 조절 운동','유산소','무산소 운동','최대'],ZC=['#7f93a8','#3ccf2e','#f5d90a','#ff7a1a','#ff3b30'];
+function zoneB(mx){const b=ZP.map(p=>Math.floor(mx*p));b[0]=Math.ceil(mx*.5);return [0,1,2,3,4].map(k=>[k?b[k]+1:b[0],b[k+1]])}
+function zoneOf(v,mx){const z=zoneB(mx);for(let k=4;k>=0;k--)if(v>=z[k][0])return k;return -1}
+function zoneSec(hrb,mx){const out=[0,0,0,0,0];for(const k in hrb){const z=zoneOf(+k,mx);if(z>=0)out[z]+=hrb[k]}return out}
+const maxHr=w=>(S.maxhr&&+S.maxhr[w])||190;
 function parseGpx(txt){
   const x=new DOMParser().parseFromString(txt,'application/xml'),tag=(el,n)=>el.getElementsByTagName(n)[0]||el.getElementsByTagName('gpxtpx:'+n)[0]||el.getElementsByTagName('ns3:'+n)[0];
   const pts=[...x.getElementsByTagName('trkpt')].map(p=>{const hr=tag(p,'hr'),cd=tag(p,'cad'),el=p.getElementsByTagName('ele')[0];return {la:+p.getAttribute('lat'),lo:+p.getAttribute('lon'),t:p.getElementsByTagName('time')[0]?.textContent,hr:hr?+hr.textContent:0,cad:cd?+cd.textContent:0,ele:el?+el.textContent:null}}).filter(p=>isFinite(p.la)&&isFinite(p.lo));
@@ -534,15 +566,19 @@ function parseGpx(txt){
   const iKm=iv('distance')/1000,iSec=iv('duration')/1000,iUp=iv('elevationgain');
   let gps=0;for(let i=1;i<pts.length;i++)gps+=hav([pts[i-1].la,pts[i-1].lo],[pts[i].la,pts[i].lo]);
   const scale=iKm>0&&gps>0?iKm/gps:1;
-  let km=0,next=1,lastT=pts[0].t?new Date(pts[0].t):null,hs=0,hn=0;const splits=[],splitHr=[];
-  for(let i=1;i<pts.length;i++){km+=hav([pts[i-1].la,pts[i-1].lo],[pts[i].la,pts[i].lo])*scale;if(pts[i].hr){hs+=pts[i].hr;hn++}
+  let km=0,next=1,lastT=pts[0].t?new Date(pts[0].t):null,hs=0,hn=0;const splits=[],splitHr=[],D=[0];
+  for(let i=1;i<pts.length;i++){km+=hav([pts[i-1].la,pts[i-1].lo],[pts[i].la,pts[i].lo])*scale;D.push(km);if(pts[i].hr){hs+=pts[i].hr;hn++}
     if(km>=next&&pts[i].t&&lastT){const t=new Date(pts[i].t);splits.push(Math.round((t-lastT)/1000));splitHr.push(hn?Math.round(hs/hn):0);lastT=t;hs=hn=0;next++}}
+  const tEnd=pts.at(-1).t?new Date(pts.at(-1).t):null,remKm=(iKm||km)-(next-1),splitLast=remKm>0.05&&tEnd&&lastT?[+remKm.toFixed(2),Math.round((tEnd-lastT)/1000),hn?Math.round(hs/hn):0]:null;
+  const T0=pts[0].t?+new Date(pts[0].t):0,TS=pts.map(p=>p.t?(+new Date(p.t)-T0)/1000:null);
+  const hrb=hrHist(pts.map((p,i)=>[TS[i],p.hr]));
+  let series=[];if(TS[0]!=null){const st=Math.max(1,Math.ceil(pts.length/240));for(let i=0;i<pts.length;i+=st){let j=i;while(j>0&&TS[i]-TS[j]<30)j--;const dd=D[i]-D[j],dt=TS[i]-TS[j],pace=dd>0.02&&dt>0?Math.round(dt/dd):null;series.push([Math.round(TS[i]),pts[i].hr||null,pace&&pace<900?pace:null,pts[i].ele!=null?Math.round(pts[i].ele):null])}}
   const t0=pts[0].t?new Date(pts[0].t):null,t1=pts.at(-1).t?new Date(pts.at(-1).t):null,ds=(a,n)=>{const st=Math.max(1,Math.ceil(a.length/n));return a.filter((_,i)=>i%st===0||i===a.length-1).map(p=>[+p.la.toFixed(5),+p.lo.toFixed(5)])};
   const hrs=pts.map(p=>p.hr).filter(Boolean);
   /* 케이던스: 시간 가중 평균(멈춘 점 제외) */
   let cn=0,cd=0;for(let i=1;i<pts.length;i++){const c=pts[i].cad;if(!c||!pts[i].t||!pts[i-1].t)continue;const dt=Math.min(10,(new Date(pts[i].t)-new Date(pts[i-1].t))/1000);if(dt>0){cn+=c*dt;cd+=dt}}
   let up=iUp;if(!up){let prev=null;for(const p of pts){if(p.ele==null)continue;if(prev!=null&&p.ele-prev>0)up+=p.ele-prev;prev=p.ele}}
-  return {km:iKm||km,sec:iSec||(t0&&t1?Math.max((t1-t0)/1000,1):0),route:ds(pts,300),thumb:ds(pts,40).map(p=>[+p[0].toFixed(4),+p[1].toFixed(4)]),splits,splitHr,hr:hrs.length?Math.round(hrs.reduce((a,b)=>a+b,0)/hrs.length):0,hrMax:hrs.length?Math.max(...hrs):0,cad:cd?Math.round(cn/cd):0,elev:Math.round(up||0),date:t0?ymd(t0):TODAY,time:t0?pad(t0.getHours())+':'+pad(t0.getMinutes()):'19:00'};
+  return {km:iKm||km,sec:iSec||(t0&&t1?Math.max((t1-t0)/1000,1):0),route:ds(pts,300),thumb:ds(pts,40).map(p=>[+p[0].toFixed(4),+p[1].toFixed(4)]),splits,splitHr,splitLast,series,hrb,hr:hrs.length?Math.round(hrs.reduce((a,b)=>a+b,0)/hrs.length):0,hrMax:hrs.length?Math.max(...hrs):0,cad:cd?Math.round(cn/cd):0,elev:Math.round(up||0),date:t0?ymd(t0):TODAY,time:t0?pad(t0.getHours())+':'+pad(t0.getMinutes()):'19:00'};
 }
 
 /* 연결 앱에서 공유한 GPX 자동 저장 */
@@ -555,7 +591,10 @@ function runFromGpx(txt){
   if(!(km>0)||!(sec>0))return null;
   const ds=defShoe(S.me),r={id:uid(),who:S.me,date:st?ymd(st):g.date,time:st?pad(st.getHours())+':'+pad(st.getMinutes()):g.time,km:Math.round(km*100)/100,sec:Math.round(sec),hr:(m&&m.hr)||(ok?g.hr:0),kcal:(m&&m.kcal)||Math.round(km*68),thumb:ok?g.thumb:null,splits:ok?g.splits:[],likes:[],cm:[],src:m?'sync':'gpx',wx:null,shoe:ds?ds.id:''};
   if(m)r.hc=m.id;
-  if(ok){r.splitHr=g.splitHr;r.hrMax=g.hrMax;if(g.cad)r.cad=g.cad;if(g.elev)r.elev=g.elev}
+  if(ok){r.splitHr=g.splitHr;r.splitLast=g.splitLast;r.hrMax=g.hrMax;if(g.cad)r.cad=g.cad;if(g.elev)r.elev=g.elev;if(Object.keys(g.hrb).length)r.hrb=g.hrb}
+  if(m){if(m.cad)r.cad=m.cad;if(m.elev)r.elev=Math.round(m.elev);if((!r.hrb||!Object.keys(r.hrb).length)&&Array.isArray(m.hrs)&&m.hrs.length>1){r.hrb=hrHist(m.hrs);r.hrMax=Math.max(...m.hrs.map(x=>x[1]))}}
+  const ser=ok&&g.series.length?g.series:(m&&Array.isArray(m.hrs)&&m.hrs.length>1?m.hrs.filter((_,i)=>i%Math.max(1,Math.ceil(m.hrs.length/240))===0).map(x=>[x[0],x[1],null,null]):null);
+  if(ser)saveSeries(r,ser);
   S.runs.push(r);
   if(ok&&!DEMO&&window.Cloud)Cloud.saveRoute(r.id,g.route).catch(e=>console.warn('경로 저장',e));
   runWX(r,ok?g.route[0]:null);
@@ -570,13 +609,14 @@ window.guriNative=(type,p)=>{
   if(type==='token'){Cloud.loginToken(p).catch(e=>{const m=$('#lmsg');if(m)m.textContent='로그인하지 못했어요: '+(e.code||e.message)})}
   else if(type==='signinError'){const m=$('#lmsg');if(m&&p)m.textContent='로그인하지 못했어요: '+p}
   else if(type==='runs'){syncBusy=false;let a=[];try{a=JSON.parse(p)}catch(e){}if(a.length)addGpxRuns(a,false)}
-  else if(type==='health'){const was=hcState;hcState=p;if(p!=='ok')syncBusy=false;if(was!==p&&S&&S.tab==='home'&&!S.modal)render()}
+  else if(type==='health'){const was=hcState;hcState=p;if(p!=='ok'&&p!=='more')syncBusy=false;if(was!==p&&S&&S.tab==='home'&&!S.modal)render()}
   else if(type==='syncError'){syncBusy=false;flash('워치 기록을 읽지 못했어요: '+p)}
   else if(type==='resume'){nativeSync(false)}
   else if(type==='saved'){const t=$('#toast');if(t)t.textContent=p==='ok'?'갤러리(구리네 러닝 앨범)에 저장했어요.':'저장하지 못했어요.'}
 };
 window.guriBack=()=>{if(!S)return false;if(S.modal){S.modal=null;render();return true}if(S.tab!=='home'){S.tab='home';render();return true}return false};
 function hcBanner(){if(!NATIVE||!hcState||hcState==='ok')return '';
+  if(hcState==='more')return `<section class="card"><div class="ttl"><h2>케이던스·고도도 가져올까요?</h2></div><p class="lbl" style="margin:6px 0 10px">걸음 수·케이던스·고도 권한을 켜면 기록 화면에 같이 나와요.</p><div class="acts"><button class="btn ghost" data-a="hcperm">권한 추가</button></div></section>`;
   const msg=hcState==='install'?['헬스 커넥트가 필요해요','설치하면 워치 러닝 기록이 자동으로 들어와요.','hcinst','설치하기']:hcState==='unavailable'?['헬스 커넥트를 쓸 수 없는 폰이에요','기록은 캘린더에서 직접 올려 주세요.','','']:['워치 기록 연결','권한을 허용하면 러닝 기록이 앱을 열 때마다 자동으로 들어와요.','hcperm','허용하기'];
   return `<section class="card" style="border-color:var(--acc)"><div class="ttl"><h2>${msg[0]}</h2></div><p class="lbl" style="margin:6px 0 10px">${msg[1]}</p>${msg[2]?`<div class="acts"><button class="btn pri" data-a="${msg[2]}">${msg[3]}</button></div>`:''}</section>`}
 async function blobB64(b){const buf=new Uint8Array(await b.arrayBuffer());let s='';for(let i=0;i<buf.length;i+=0x8000)s+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));return btoa(s)}
@@ -619,6 +659,7 @@ document.addEventListener('click',async e=>{
     return;
   }
   if(a==='logout'){if(window.Cloud)Cloud.logout();if(NATIVE)NATIVE.signOut();S.modal=null;return}
+  if(a==='rvtab'){S.rvTab=b.dataset.t;render();return}
   if(a==='hcperm'){if(NATIVE)NATIVE.requestHealth();return}
   if(a==='hcinst'){if(NATIVE)NATIVE.installHealth();return}
   if(a==='hcsync'){if(NATIVE){NATIVE.forgetSynced();S.modal=null;render();flash('워치 기록을 다시 확인하고 있어요.');nativeSync(true)}return}
@@ -670,10 +711,11 @@ document.addEventListener('submit',e=>{
   const v=Object.fromEntries(new FormData(f)),k=f.dataset.f;
   if(k==='cm'){const t=(v.t||'').trim();if(!t)return;const o=(f.dataset.k==='plan'?S.plans:S.runs).find(x=>x.id===f.dataset.id);if(o)o.cm.push({w:S.me,t})}
   else if(k==='plan'){S.plans.push({id:uid(),date:v.date,time:v.time,km:+v.km,kind:v.kind,who:S.me,memo:v.memo.trim(),re:{[S.me]:'up',[1-S.me]:null},cm:[]});S.modal={k:'day',d:v.date}}
+  else if(k==='maxhr'){const n=Math.round(+v.v||0);if(n>=120&&n<=230){S.maxhr={...(S.maxhr||{}),[S.me]:n}}S.modal=null;flash('최대 심박수를 저장했어요.')}
   else if(k==='goal'){S.mgoal[TODAY.slice(0,7)]={km:Math.max(1,+v.km||100),half:v.half.trim(),full:v.full.trim()};S.modal=null}
   else if(k==='shoe'){const s={id:uid(),who:S.me,name:v.name.trim(),goal:Math.max(100,+v.goal||600),base:Math.max(0,+v.base||0),def:!!v.def,ret:false};if(s.def||!defShoe(S.me)){S.shoes.forEach(x=>{if(x.who===S.me)x.def=false});s.def=true}S.shoes.push(s);S.modal=null}
   else if(k==='run'){const p=S.pend&&!S.pend.err?S.pend:null,ds=defShoe(S.me),r={id:uid(),who:S.me,date:v.date,time:v.time||'00:00',km:+v.km,sec:Math.round(+v.min*60),hr:+v.hr||(p?p.hr:0),kcal:Math.round(+v.km*68),thumb:p?p.thumb:null,splits:p?p.splits:[],likes:[],cm:[],src:p?'gpx':'manual',wx:null,shoe:ds?ds.id:''};
-    if(p){r.splitHr=p.splitHr;r.hrMax=p.hrMax;r.cad=p.cad;r.elev=p.elev}
+    if(p){r.splitHr=p.splitHr;r.splitLast=p.splitLast;r.hrMax=p.hrMax;if(p.cad)r.cad=p.cad;if(p.elev)r.elev=p.elev;if(Object.keys(p.hrb||{}).length)r.hrb=p.hrb;if(p.series&&p.series.length)saveSeries(r,p.series)}
     S.runs.push(r);S.pend=null;S.modal={k:'runv',id:r.id};store();
     if(p&&!DEMO&&window.Cloud)Cloud.saveRoute(r.id,p.route).catch(e=>console.warn('경로 저장',e));
     runWX(r,p?p.route[0]:null);askCoach(r);try{render()}catch(e){console.error(e)}
@@ -693,7 +735,7 @@ function gate(st){
 function startApp(){
   if(S)return;
   S={...UI,...(load()||blank())};fixData();
-  if(DEMO){S={...UI,...sample()};S.me=0;S.runs.forEach(r=>{r.thumb=r.route})}
+  if(DEMO){S={...UI,...sample()};fixData();S.me=0;S.runs.forEach(r=>{r.thumb=r.route})}
   else if(window.Cloud&&Cloud.status==='ready'){S.me=Cloud.isAdmin?0:1;S.tWho=S.cWho=S.me}
   GATE=DEMO?'':window.Cloud?gate(Cloud.status):'<section class="card" style="text-align:center;padding:30px 18px;margin-top:30px"><h2>연결하지 못했어요</h2><p class="lbl" style="margin-top:8px">인터넷 연결을 확인하고 다시 열어 주세요.</p></section>';
   render();loadWX();
