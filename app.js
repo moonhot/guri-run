@@ -281,7 +281,7 @@ function shoeTab(){
     return `<div class="sh2"><div class="tp"><h3>${esc(s.name)}</h3>${s.def&&!s.ret?'<span class="tag def">기본</span>':''}<span class="tag ${tc}">${tt}</span></div>
 <div class="lane" role="img" aria-label="${Math.round(p*100)}%"><i style="width:${Math.min(p,1)*100}%;${p>=1?'background:#ff4d4d':''}"></i></div>
 <div style="display:flex;align-items:baseline;gap:8px"><span class="km num">${k.toFixed(1)}<small> / ${s.goal} km</small></span><span class="lbl" style="margin-left:auto">${n}회${last?` · 최근 ${sd(last.date)}`:''}</span></div>
-${s.who===S.me?`<div class="sacts">${!s.ret&&!s.def?`<button data-a="sdef" data-id="${s.id}">기본으로</button>`:''}<button data-a="sret" data-id="${s.id}">${s.ret?'다시 신기':'은퇴시키기'}</button></div>`:''}</div>`};
+${s.who===S.me?`<div class="sacts">${!s.ret&&!s.def?`<button data-a="sdef" data-id="${s.id}">기본으로</button>`:''}<button data-a="sret" data-id="${s.id}">${s.ret?'다시 신기':'은퇴시키기'}</button><button data-a="sedit" data-id="${s.id}">수정·삭제</button></div>`:''}</div>`};
   return [0,1].map(i=>{const mine=S.shoes.filter(s=>s.who===i),act=mine.filter(s=>!s.ret),ret=mine.filter(s=>s.ret);
     return `<section class="card"><div class="ttl"><h2>${dot(i)}${nm(i)}의 러닝화</h2>${i===S.me?`<button class="link" data-a="addshoe">+ 추가</button>`:''}</div>${act.map(card).join('')||'<p class="empty">등록된 러닝화가 없어요.</p>'}${ret.length?`<details><summary class="lbl" style="cursor:pointer;padding:6px 0">은퇴한 러닝화 ${ret.length}켤레</summary>${ret.map(card).join('')}</details>`:''}</section>`}).join('')+
   `<p class="note">워치 기록이 들어오면 각자의 '기본' 러닝화에 거리가 자동으로 더해져요. 다른 신발을 신었으면 기록에서 바꿀 수 있어요. 보통 500~800km에서 교체를 권장해요.</p>`;
@@ -410,9 +410,11 @@ ${p?`<div class="prev">${p.err?esc(p.err):`읽었어요 · ${p.km.toFixed(2)}km 
 <label for="rh">평균 심박 (선택)</label><input id="rh" name="hr" type="number" min="40" max="220" value="${ok&&p.hr?p.hr:''}"><div class="acts"><button class="btn pri">올리기</button></div></form>`,{a:'day',d:m.d})}
   if(m.k==='goal'){const G=mgoal(TODAY.slice(0,7));return sheet('이번 달 목표',`<form class="f" data-f="goal"><label for="gk">둘이 합친 목표(km)</label><input id="gk" name="km" type="number" min="1" value="${G.km}" required>
 <label for="gh">50% 달성 보상</label><input id="gh" name="half" maxlength="30" value="${esc(G.half)}"><label for="gf">100% 달성 보상</label><input id="gf" name="full" maxlength="30" value="${esc(G.full)}"><div class="acts"><button class="btn pri">저장</button></div></form>`)}
-  if(m.k==='shoe')return sheet('러닝화 추가',`<form class="f" data-f="shoe"><label for="sn">이름</label><input id="sn" name="name" maxlength="30" required placeholder="예: 나이키 페가수스 41">
-<div class="two"><div><label for="sg">교체 목표(km)</label><input id="sg" name="goal" type="number" min="100" step="50" value="600" required></div><div><label for="sb">이미 뛴 거리(km)</label><input id="sb" name="base" type="number" min="0" step="1" value="0"></div></div>
-<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" name="def" style="width:auto" checked>앞으로 기본 러닝화로 쓰기</label><div class="acts"><button class="btn pri">추가</button></div></form>`);
+  if(m.k==='shoe'){const e=m.id?S.shoes.find(x=>x.id===m.id):null,used=e?S.runs.filter(r=>r.shoe===e.id).length:0;
+    return sheet(e?'러닝화 수정':'러닝화 추가',`<form class="f" data-f="shoe" data-id="${e?e.id:''}"><label for="sn">이름</label><input id="sn" name="name" maxlength="30" required placeholder="예: 나이키 페가수스 41" value="${e?esc(e.name):''}">
+<div class="two"><div><label for="sg">교체 목표(km)</label><input id="sg" name="goal" type="number" min="100" step="50" value="${e?e.goal:600}" required></div><div><label for="sb">이미 뛴 거리(km)</label><input id="sb" name="base" type="number" min="0" step="1" value="${e?e.base||0:0}"></div></div>
+${e&&e.ret?'':`<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" name="def" style="width:auto"${!e||e.def?' checked':''}>${e?'기본 러닝화로 쓰기':'앞으로 기본 러닝화로 쓰기'}</label>`}<div class="acts"><button class="btn pri">${e?'저장':'추가'}</button></div></form>
+${e?`<div class="acts" style="margin-top:4px"><button class="btn ghost" style="color:#ff6b6b" data-a="sdel" data-id="${e.id}">${S.sdelArm===e.id?'한 번 더 누르면 삭제돼요':'러닝화 삭제'}</button></div><p class="lbl" style="margin-top:6px">삭제해도 뛴 기록(${used}개)은 남고, 그 기록의 러닝화만 비어요.</p>`:''}`)}
   return '';
 }
 
@@ -702,6 +704,8 @@ document.addEventListener('click',async e=>{
   else if(a==='addrun'){S.modal={k:'run',d:b.dataset.d||TODAY};S.pend=null}
   else if(a==='goal')S.modal={k:'goal'};
   else if(a==='addshoe')S.modal={k:'shoe'};
+  else if(a==='sedit'){S.sdelArm=null;S.modal={k:'shoe',id}}
+  else if(a==='sdel'){if(S.sdelArm!==id){S.sdelArm=id}else{const s=S.shoes.find(x=>x.id===id);S.shoes=S.shoes.filter(x=>x.id!==id);S.runs.forEach(r=>{if(r.shoe===id)r.shoe=''});if(s&&s.def){const n=S.shoes.find(x=>x.who===s.who&&!x.ret);if(n)n.def=true}S.sdelArm=null;S.modal=null;flash('러닝화를 삭제했어요.')}}
   else if(a==='sdef'){const s=S.shoes.find(x=>x.id===id);if(s)S.shoes.forEach(x=>{if(x.who===s.who)x.def=x.id===s.id})}
   else if(a==='sret'){const s=S.shoes.find(x=>x.id===id);if(s){s.ret=!s.ret;if(s.ret&&s.def){s.def=false;const n=S.shoes.find(x=>x.who===s.who&&!x.ret);if(n)n.def=true}}}
   else if(a==='re'){const p=S.plans.find(x=>x.id===id);if(p)p.re[S.me]=p.re[S.me]===b.dataset.v?null:b.dataset.v}
@@ -718,6 +722,7 @@ document.addEventListener('submit',e=>{
   else if(k==='plan'){S.plans.push({id:uid(),date:v.date,time:v.time,km:+v.km,kind:v.kind,who:S.me,memo:v.memo.trim(),re:{[S.me]:'up',[1-S.me]:null},cm:[]});S.modal={k:'day',d:v.date}}
   else if(k==='maxhr'){const n=Math.round(+v.v||0);if(n>=120&&n<=230){S.maxhr={...(S.maxhr||{}),[S.me]:n}}S.modal=null;flash('최대 심박수를 저장했어요.')}
   else if(k==='goal'){S.mgoal[TODAY.slice(0,7)]={km:Math.max(1,+v.km||100),half:v.half.trim(),full:v.full.trim()};S.modal=null}
+  else if(k==='shoe'&&f.dataset.id){const s=S.shoes.find(x=>x.id===f.dataset.id);if(s){s.name=v.name.trim()||s.name;s.goal=Math.max(100,+v.goal||s.goal);s.base=Math.max(0,+v.base||0);if(!s.ret){if(v.def){S.shoes.forEach(x=>{if(x.who===s.who)x.def=x.id===s.id})}else if(s.def){s.def=false;const n=S.shoes.find(x=>x.who===s.who&&!x.ret&&x.id!==s.id);if(n)n.def=true;else s.def=true}}}S.modal=null}
   else if(k==='shoe'){const s={id:uid(),who:S.me,name:v.name.trim(),goal:Math.max(100,+v.goal||600),base:Math.max(0,+v.base||0),def:!!v.def,ret:false};if(s.def||!defShoe(S.me)){S.shoes.forEach(x=>{if(x.who===S.me)x.def=false});s.def=true}S.shoes.push(s);S.modal=null}
   else if(k==='run'){const p=S.pend&&!S.pend.err?S.pend:null,ds=defShoe(S.me),r={id:uid(),who:S.me,date:v.date,time:v.time||'00:00',km:+v.km,sec:Math.round(+v.min*60),hr:+v.hr||(p?p.hr:0),kcal:Math.round(+v.km*68),thumb:p?p.thumb:null,splits:p?p.splits:[],likes:[],cm:[],src:p?'gpx':'manual',wx:null,shoe:ds?ds.id:''};
     if(p){r.splitHr=p.splitHr;r.splitLast=p.splitLast;r.hrMax=p.hrMax;if(p.cad)r.cad=p.cad;if(p.elev)r.elev=p.elev;if(Object.keys(p.hrb||{}).length)r.hrb=p.hrb;if(p.series&&p.series.length)saveSeries(r,p.series)}
