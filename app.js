@@ -266,8 +266,12 @@ ${rep?`<p class="rp-sum">${esc(rep.sum)}</p><div class="rp"><div><b>잘하고 �
 /* 캘린더 */
 function status(p){const v=[p.re[0],p.re[1]];return v.includes('down')?['no','조정 필요']:v[0]==='up'&&v[1]==='up'?['ok','확정']:['','대기']}
 /* 답장·응답이 필요한 것: 상대가 제안한 계획에 내 좋아요/싫어요가 없음, 또는 마지막 댓글이 상대 것 */
-const lastOther=x=>x.cm&&x.cm.length&&x.cm.at(-1).w!==S.me;
+const lastOther=x=>x.cm&&x.cm.length&&x.cm.at(-1).w!==S.me&&((x.seen&&x.seen[S.me])||0)<x.cm.length;
 const needP=p=>p.date>=TODAY&&((p.who!==S.me&&!p.re[S.me])||lastOther(p)),needR=r=>(new Date(TODAY)-new Date(r.date))/864e5<=7&&!!lastOther(r);
+/* 열어 본 계획·기록의 댓글은 읽음 처리 (사람별로 본 댓글 수 저장) */
+let NEWC=new Set(),newcKey='';
+function markSeen(){const m=S.modal,mk=m?JSON.stringify(m):'';if(mk!==newcKey){NEWC=new Set();newcKey=mk}if(!m)return;const xs=m.k==='day'?[...S.plans.filter(p=>p.date===m.d),...S.runs.filter(r=>r.date===m.d)]:m.k==='runv'?S.runs.filter(r=>r.id===m.id):[];let ch=false;
+  xs.forEach(x=>{const n=(x.cm||[]).length;if(n&&((x.seen&&x.seen[S.me])||0)<n){if(x.cm.at(-1).w!==S.me)NEWC.add(x.id);x.seen={...(x.seen||{}),[S.me]:n};ch=true}});if(ch)store()}
 function pending(){return [...S.plans.filter(needP),...S.runs.filter(needR)]}
 function calTab(){
   if(!FC)loadFC();
@@ -380,11 +384,11 @@ ${R.map(rline).join('\n')||'(없음)'}`);
 function cms(o,k){return `${o.cm.length?`<div class="cms">${o.cm.map(c=>`<p>${dot(c.w)}<b>${nm(c.w)}</b>${esc(c.t)}</p>`).join('')}</div>`:''}<form class="cf" data-f="cm" data-k="${k}" data-id="${o.id}"><input name="t" maxlength="80" placeholder="응원 댓글 달기" aria-label="댓글"><button>등록</button></form>`}
 function planCard(p){
   const [c,t]=status(p);
-  return `<div class="pl"><div class="tp"><span class="tm num">${esc(p.time)}</span><span class="ds">${p.km}km · ${esc(p.kind)}</span><span class="st2 ${c}">${t}</span></div>${fcAt2(p.date,p.time)?`<div class="pwx sm">${fcTxt(fcAt2(p.date,p.time))}</div>`:''}${needP(p)?`<div class="need">${p.who!==S.me&&!p.re[S.me]?'좋아요·싫어요를 눌러 주세요':'새 댓글이 있어요'}</div>`:''}
+  return `<div class="pl"><div class="tp"><span class="tm num">${esc(p.time)}</span><span class="ds">${p.km}km · ${esc(p.kind)}</span><span class="st2 ${c}">${t}</span></div>${fcAt2(p.date,p.time)?`<div class="pwx sm">${fcTxt(fcAt2(p.date,p.time))}</div>`:''}${p.who!==S.me&&!p.re[S.me]?'<div class="need">좋아요·싫어요를 눌러 주세요</div>':''}${NEWC.has(p.id)?'<div class="need">새 댓글이 있어요</div>':''}
 <div class="memo">${p.memo?esc(p.memo):''}<span class="lbl"> · ${nm(p.who)} 제안</span></div>
 <div class="re"><button data-a="re" data-id="${p.id}" data-v="up" class="${p.re[S.me]==='up'?'on':''}">👍 좋아요</button><button data-a="re" data-id="${p.id}" data-v="down" class="${p.re[S.me]==='down'?'on':''}">👎 싫어요</button><span class="vs">${[0,1].map(i=>`${dot(i)}${p.re[i]==='up'?'👍':p.re[i]==='down'?'👎':'–'}`).join(' ')}</span>${p.who===S.me?`<button class="del" data-a="delplan" data-id="${p.id}">삭제</button>`:''}</div>${cms(p,'plan')}</div>`;
 }
-const runCard=r=>`<button class="rc${needR(r)?' nt':''}" data-a="runv" data-id="${r.id}"><span class="rt">${routeSvg(r.thumb,100,100,COL[r.who],6)}</span><span style="flex:1"><span class="m">${dot(r.who)}${nm(r.who)} · ${esc(r.time)}${r.wx?` · ${WXI[r.wx.c]||''}${r.wx.t}°`:''}</span><div class="k num">${r.km.toFixed(2)} km</div><span class="m"><span class="num">${fmtT(r.sec)} · ${paceS(r.sec,r.km)}/km</span> · ♥ ${r.likes.length}</span>${r.coach?`<span class="cc">${esc(r.coach.fb)}</span>`:''}</span></button>`;
+const runCard=r=>`<button class="rc${needR(r)||NEWC.has(r.id)?' nt':''}" data-a="runv" data-id="${r.id}"><span class="rt">${routeSvg(r.thumb,100,100,COL[r.who],6)}</span><span style="flex:1"><span class="m">${dot(r.who)}${nm(r.who)} · ${esc(r.time)}${r.wx?` · ${WXI[r.wx.c]||''}${r.wx.t}°`:''}</span><div class="k num">${r.km.toFixed(2)} km</div><span class="m"><span class="num">${fmtT(r.sec)} · ${paceS(r.sec,r.km)}/km</span> · ♥ ${r.likes.length}</span>${r.coach?`<span class="cc">${esc(r.coach.fb)}</span>`:''}</span></button>`;
 let STILL=false,lastMK="";
 const sheet=(title,body,back)=>`<div class="ov${STILL?' still':''}" data-a="bg"><div class="sheet${STILL?' still':''}" role="dialog" aria-label="${esc(title.replace(/<[^>]+>/g,''))}"><div class="sh">${back?`<button class="x" data-a="${back.a}" data-d="${back.d||''}" data-id="${back.id||''}" aria-label="뒤로">‹</button>`:''}<h2>${title}</h2><button class="x" data-a="close" aria-label="닫기">✕</button></div>${body}</div></div>`;
 function modal(){
@@ -538,6 +542,7 @@ function owTab(){
 }
 
 function render(){
+  if(S&&!GATE)markSeen();
   S.plans=S.plans.filter(p=>p.date>=TODAY);
   $('#today').textContent=`${+TODAY.slice(5,7)}월 ${+TODAY.slice(8)}일 ${wd(TODAY)}요일`;
   $('#mebox').innerHTML=`<button class="me" data-a="me" aria-label="내 계정">${dot(S.me)}${nm(S.me)}${nkNow(S.me)?`<span class="tb">${esc(nkNow(S.me).nick)}</span>`:''}</button>`;
