@@ -390,7 +390,7 @@ ${r.who===S.me&&opts.length?`<label class="fl" for="rshoe">신은 러닝화</lab
 <div class="two"><div><label for="pk">거리(km)</label><input id="pk" name="km" type="number" step="0.5" min="0.5" value="5" required></div><div><label for="pkd">방식</label><select id="pkd" name="kind"><option>같이</option><option>각자</option></select></div></div>
 <label for="pm">메모</label><input id="pm" name="memo" maxlength="40" placeholder="예: 곡교천 한 바퀴"><div class="acts"><button class="btn pri">등록</button></div></form>`,{a:'day',d:m.d});
   if(m.k==='run'){const p=S.pend,ok=p&&!p.err;return sheet('기록 직접 올리기',`<form class="f" data-f="run"><p class="lbl" style="margin:0">워치 기록은 '구리네 러닝 연결' 앱에서 보내면 자동으로 들어와요. 빠진 기록만 여기서 올리세요.</p>
-<label for="gpx">삼성 헬스 GPX 파일</label><input id="gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml">
+<label for="gpx">삼성 헬스 GPX 파일</label><input id="gpx" type="file">
 ${p?`<div class="prev">${p.err?esc(p.err):`읽었어요 · ${p.km.toFixed(2)}km · ${fmtT(p.sec)}`}</div>`:''}
 <div class="two"><div><label for="rd">날짜</label><input id="rd" name="date" type="date" value="${ok?p.date:m.d}" max="${TODAY}" required></div><div><label for="rti">시작 시각</label><input id="rti" name="time" type="time" value="${ok?p.time:'19:00'}"></div></div>
 <div class="two"><div><label for="rk">거리(km)</label><input id="rk" name="km" type="number" step="0.01" min="0.1" value="${ok?p.km.toFixed(2):''}" required></div><div><label for="rm">시간(분)</label><input id="rm" name="min" type="number" step="0.1" min="1" value="${ok?(p.sec/60).toFixed(1):''}" required></div></div>
@@ -588,7 +588,7 @@ function flash(msg){const d=document.createElement('div');d.textContent=msg;d.st
 app.addEventListener('change',e=>{
   if(e.target.id==='rshoe'){const r=S.runs.find(x=>x.id===e.target.dataset.id);if(r){r.shoe=e.target.value;store();render()}return}
   const f=e.target.files?.[0];if(!f)return;
-  if(e.target.id==='gpx'){if(f.size>20e6){S.pend={err:'파일이 너무 커요.'};return render()}f.text().then(t=>{try{S.pend=parseGpx(t)}catch(err){S.pend={err:'GPX 파일을 읽지 못했어요.'}}render()})}
+  if(e.target.id==='gpx'){if(f.size>20e6){S.pend={err:'파일이 너무 커요.'};return render()}f.text().then(t=>{try{S.pend=/<gpx[\s>]/i.test(t)?parseGpx(t):{err:'GPX 파일이 아니에요. 삼성 헬스에서 내보낸 .gpx 파일을 골라 주세요.'}}catch(err){S.pend={err:'GPX 파일을 읽지 못했어요.'}}render()})}
   if(e.target.id==='ph'){const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{photo=im;photoId++;render()};im.onerror=()=>{$('#toast').textContent='사진을 열지 못했어요.'};im.src=u}
 });
 document.addEventListener('click',async e=>{
