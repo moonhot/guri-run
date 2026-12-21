@@ -259,13 +259,18 @@ ${rep?`<p class="rp-sum">${esc(rep.sum)}</p><div class="rp"><div><b>잘하고 �
 
 /* 캘린더 */
 function status(p){const v=[p.re[0],p.re[1]];return v.includes('down')?['no','조정 필요']:v[0]==='up'&&v[1]==='up'?['ok','확정']:['','대기']}
+/* 답장·응답이 필요한 것: 상대가 제안한 계획에 내 좋아요/싫어요가 없음, 또는 마지막 댓글이 상대 것 */
+const lastOther=x=>x.cm&&x.cm.length&&x.cm.at(-1).w!==S.me;
+const needP=p=>p.date>=TODAY&&((p.who!==S.me&&!p.re[S.me])||lastOther(p)),needR=r=>(new Date(TODAY)-new Date(r.date))/864e5<=7&&!!lastOther(r);
+function pending(){return [...S.plans.filter(needP),...S.runs.filter(needR)]}
 function calTab(){
+  const PD=new Set(pending().map(x=>x.date));
   const [y,m]=monthOf(S.mon),days=new Date(y,m,0).getDate(),first=new Date(y,m-1,1).getDay();
   const R=S.runs.filter(r=>r.date.startsWith(`${y}-${pad(m)}`)),km=[0,1].map(i=>sum(R.filter(r=>r.who===i)));
   let cells='<span class="cd out"></span>'.repeat(first);
   for(let d=1;d<=days;d++){
     const ds=`${y}-${pad(m)}-${pad(d)}`,rs=S.runs.filter(r=>r.date===ds).sort(byT),ps=S.plans.filter(p=>p.date===ds).sort(byT),w=rs.find(r=>r.wx)?.wx;
-    cells+=`<button class="cd${ds===TODAY?' today':''}${ds<TODAY?' past':''}" data-a="day" data-d="${ds}" aria-label="${m}월 ${d}일${rs.length?`, 합계 ${sum(rs).toFixed(1)}km`:''}${w?', '+wxTxt(w):''}${ps.length?`, 계획 ${ps.length}개`:''}"><span class="n"><span class="num">${d}</span>${w?WXI[w.c]||'':''}</span>${rs.length?[0,1].map(i=>{const k=sum(rs.filter(r=>r.who===i));return k?`<span class="ch r${i} num">${k.toFixed(1)}</span>`:'<span class="ch e">&nbsp;</span>'}).join(''):''}${ps.map(p=>`<span class="ch cp ${status(p)[0]} num">${esc(p.time)}</span>`).join('')}</button>`;
+    cells+=`<button class="cd${PD.has(ds)?' nt':''}${ds===TODAY?' today':''}${ds<TODAY?' past':''}" data-a="day" data-d="${ds}" aria-label="${m}월 ${d}일${rs.length?`, 합계 ${sum(rs).toFixed(1)}km`:''}${w?', '+wxTxt(w):''}${ps.length?`, 계획 ${ps.length}개`:''}"><span class="n"><span class="num">${d}</span>${w?WXI[w.c]||'':''}</span>${rs.length?[0,1].map(i=>{const k=sum(rs.filter(r=>r.who===i));return k?`<span class="ch r${i} num">${k.toFixed(1)}</span>`:'<span class="ch e">&nbsp;</span>'}).join(''):''}${ps.map(p=>`<span class="ch cp ${status(p)[0]} num">${esc(p.time)}</span>`).join('')}</button>`;
   }
   return `<section class="card"><div class="mh"><button class="ar" data-a="mon" data-v="-1" aria-label="지난달">‹</button><h2>${y}년 ${m}월</h2><button class="ar" data-a="mon" data-v="1" aria-label="다음달">›</button></div>
 <div class="cal">${WD.map(x=>`<span class="wh">${x}</span>`).join('')}${cells}</div>
@@ -368,11 +373,11 @@ ${R.map(rline).join('\n')||'(없음)'}`);
 function cms(o,k){return `${o.cm.length?`<div class="cms">${o.cm.map(c=>`<p>${dot(c.w)}<b>${nm(c.w)}</b>${esc(c.t)}</p>`).join('')}</div>`:''}<form class="cf" data-f="cm" data-k="${k}" data-id="${o.id}"><input name="t" maxlength="80" placeholder="응원 댓글 달기" aria-label="댓글"><button>등록</button></form>`}
 function planCard(p){
   const [c,t]=status(p);
-  return `<div class="pl"><div class="tp"><span class="tm num">${esc(p.time)}</span><span class="ds">${p.km}km · ${esc(p.kind)}</span><span class="st2 ${c}">${t}</span></div>
+  return `<div class="pl"><div class="tp"><span class="tm num">${esc(p.time)}</span><span class="ds">${p.km}km · ${esc(p.kind)}</span><span class="st2 ${c}">${t}</span></div>${needP(p)?`<div class="need">${p.who!==S.me&&!p.re[S.me]?'좋아요·싫어요를 눌러 주세요':'새 댓글이 있어요'}</div>`:''}
 <div class="memo">${p.memo?esc(p.memo):''}<span class="lbl"> · ${nm(p.who)} 제안</span></div>
 <div class="re"><button data-a="re" data-id="${p.id}" data-v="up" class="${p.re[S.me]==='up'?'on':''}">👍 좋아요</button><button data-a="re" data-id="${p.id}" data-v="down" class="${p.re[S.me]==='down'?'on':''}">👎 싫어요</button><span class="vs">${[0,1].map(i=>`${dot(i)}${p.re[i]==='up'?'👍':p.re[i]==='down'?'👎':'–'}`).join(' ')}</span>${p.who===S.me?`<button class="del" data-a="delplan" data-id="${p.id}">삭제</button>`:''}</div>${cms(p,'plan')}</div>`;
 }
-const runCard=r=>`<button class="rc" data-a="runv" data-id="${r.id}"><span class="rt">${routeSvg(r.thumb,100,100,COL[r.who],6)}</span><span style="flex:1"><span class="m">${dot(r.who)}${nm(r.who)} · ${esc(r.time)}${r.wx?` · ${WXI[r.wx.c]||''}${r.wx.t}°`:''}</span><div class="k num">${r.km.toFixed(2)} km</div><span class="m"><span class="num">${fmtT(r.sec)} · ${paceS(r.sec,r.km)}/km</span> · ♥ ${r.likes.length}</span>${r.coach?`<span class="cc">${esc(r.coach.fb)}</span>`:''}</span></button>`;
+const runCard=r=>`<button class="rc${needR(r)?' nt':''}" data-a="runv" data-id="${r.id}"><span class="rt">${routeSvg(r.thumb,100,100,COL[r.who],6)}</span><span style="flex:1"><span class="m">${dot(r.who)}${nm(r.who)} · ${esc(r.time)}${r.wx?` · ${WXI[r.wx.c]||''}${r.wx.t}°`:''}</span><div class="k num">${r.km.toFixed(2)} km</div><span class="m"><span class="num">${fmtT(r.sec)} · ${paceS(r.sec,r.km)}/km</span> · ♥ ${r.likes.length}</span>${r.coach?`<span class="cc">${esc(r.coach.fb)}</span>`:''}</span></button>`;
 let STILL=false,lastMK="";
 const sheet=(title,body,back)=>`<div class="ov${STILL?' still':''}" data-a="bg"><div class="sheet${STILL?' still':''}" role="dialog" aria-label="${esc(title.replace(/<[^>]+>/g,''))}"><div class="sh">${back?`<button class="x" data-a="${back.a}" data-d="${back.d||''}" data-id="${back.id||''}" aria-label="뒤로">‹</button>`:''}<h2>${title}</h2><button class="x" data-a="close" aria-label="닫기">✕</button></div>${body}</div></div>`;
 function modal(){
@@ -529,7 +534,7 @@ function render(){
   S.plans=S.plans.filter(p=>p.date>=TODAY);
   $('#today').textContent=`${+TODAY.slice(5,7)}월 ${+TODAY.slice(8)}일 ${wd(TODAY)}요일`;
   $('#mebox').innerHTML=`<button class="me" data-a="me" aria-label="내 계정">${dot(S.me)}${nm(S.me)}${nkNow(S.me)?`<span class="tb">${esc(nkNow(S.me).nick)}</span>`:''}</button>`;
-  $('#nav').innerHTML=[['home','홈'],['cal','캘린더'],['ch','도전'],['ow','오운완'],['shoe','러닝화']].map(([k,t])=>`<button data-a="tab" data-t="${k}" class="${S.tab===k?'on':''}" aria-label="${t}">${IC[k]}${t}</button>`).join('');
+  const pn=GATE?0:pending().length;$('#nav').innerHTML=[['home','홈'],['cal','캘린더'],['ch','도전'],['ow','오운완'],['shoe','러닝화']].map(([k,t])=>`<button data-a="tab" data-t="${k}" class="${S.tab===k?'on':''}" aria-label="${t}${k==='cal'&&pn?`, 답장 필요 ${pn}개`:''}">${IC[k]}${t}${k==='cal'&&pn?`<span class="bdg num">${pn>9?'9+':pn}</span>`:''}</button>`).join('');
   if(GATE){app.innerHTML=GATE;return}
   const mk=S.modal?JSON.stringify(S.modal):'',osh=document.querySelector('.sheet'),ost=osh?osh.scrollTop:0,wy=window.scrollY;STILL=!!mk&&mk===lastMK;lastMK=mk;
   app.innerHTML=(S.tab==='cal'?calTab():S.tab==='ch'?chTab():S.tab==='ow'?owTab():S.tab==='shoe'?shoeTab():home())+modal();
