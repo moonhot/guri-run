@@ -44,6 +44,6 @@
 - 설치 파일: https://github.com/moonhot/guri-run/releases/latest/download/guri-run.apk
 - 앱 안에서 이 웹 화면을 그대로 열고(WebView), `window.GuriApp`으로 구글 로그인·헬스 커넥트·사진 저장을 해 줌
 - 앱을 열 때마다 헬스 커넥트 최근 30일 러닝 중 새 기록을 GPX로 만들어 웹으로 넘김 → `addGpxRuns`가 저장(같은 세션ID는 건너뜀)
-- 구글 로그인: Credential Manager로 받은 ID 토큰 → `Cloud.loginToken` (Firebase에 안드로이드 앱 등록 + SHA-1 필요)
+- 구글 로그인: Credential Manager로 받은 ID 토큰 → `Cloud.loginToken` (Firebase에 안드로이드 앱 등록 + SHA-1 완료, 웹 클라이언트 ID는 앱에 고정)
 - 서명 키 SHA-1: 9C:6B:61:1C:B1:A4:8D:C8:59:7C:4C:C8:BB:13:70:78:A0:4C:01:8F (`bridge/app/guri.jks`, 업데이트 설치용 고정 키)
 - 웹 브라우저에서 쓸 때는 공유(share_target, `sw.js`)로 GPX를 받는 방식도 그대로 남아 있음
