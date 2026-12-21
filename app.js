@@ -526,14 +526,23 @@ async function initMap(){const el=document.getElementById('lmap');if(lmap){lmap.
 /* GPX */
 function hav(a,b){const R=6371,r=x=>x*Math.PI/180,dl=r(b[0]-a[0]),dn=r(b[1]-a[1]),h=Math.sin(dl/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 function parseGpx(txt){
-  const x=new DOMParser().parseFromString(txt,'application/xml');
-  const pts=[...x.getElementsByTagName('trkpt')].map(p=>{const hr=p.getElementsByTagName('gpxtpx:hr')[0]||p.getElementsByTagName('hr')[0]||p.getElementsByTagName('ns3:hr')[0];return {la:+p.getAttribute('lat'),lo:+p.getAttribute('lon'),t:p.getElementsByTagName('time')[0]?.textContent,hr:hr?+hr.textContent:0}}).filter(p=>isFinite(p.la)&&isFinite(p.lo));
+  const x=new DOMParser().parseFromString(txt,'application/xml'),tag=(el,n)=>el.getElementsByTagName(n)[0]||el.getElementsByTagName('gpxtpx:'+n)[0]||el.getElementsByTagName('ns3:'+n)[0];
+  const pts=[...x.getElementsByTagName('trkpt')].map(p=>{const hr=tag(p,'hr'),cd=tag(p,'cad'),el=p.getElementsByTagName('ele')[0];return {la:+p.getAttribute('lat'),lo:+p.getAttribute('lon'),t:p.getElementsByTagName('time')[0]?.textContent,hr:hr?+hr.textContent:0,cad:cd?+cd.textContent:0,ele:el?+el.textContent:null}}).filter(p=>isFinite(p.la)&&isFinite(p.lo));
   if(pts.length<2)return {err:'GPX에서 경로 점을 찾지 못했어요.'};
-  let km=0,next=1;const splits=[];let lastT=pts[0].t?new Date(pts[0].t):null;
-  for(let i=1;i<pts.length;i++){km+=hav([pts[i-1].la,pts[i-1].lo],[pts[i].la,pts[i].lo]);if(km>=next&&pts[i].t&&lastT){const t=new Date(pts[i].t);splits.push(Math.round((t-lastT)/1000));lastT=t;next++}}
+  /* 삼성 헬스 요약(exerciseinfo): 거리 m, 시간 ms, 상승 m */
+  const info=x.getElementsByTagName('exerciseinfo')[0],iv=n=>{const e=info&&info.getElementsByTagName(n)[0];return e?+e.textContent:0};
+  const iKm=iv('distance')/1000,iSec=iv('duration')/1000,iUp=iv('elevationgain');
+  let gps=0;for(let i=1;i<pts.length;i++)gps+=hav([pts[i-1].la,pts[i-1].lo],[pts[i].la,pts[i].lo]);
+  const scale=iKm>0&&gps>0?iKm/gps:1;
+  let km=0,next=1,lastT=pts[0].t?new Date(pts[0].t):null,hs=0,hn=0;const splits=[],splitHr=[];
+  for(let i=1;i<pts.length;i++){km+=hav([pts[i-1].la,pts[i-1].lo],[pts[i].la,pts[i].lo])*scale;if(pts[i].hr){hs+=pts[i].hr;hn++}
+    if(km>=next&&pts[i].t&&lastT){const t=new Date(pts[i].t);splits.push(Math.round((t-lastT)/1000));splitHr.push(hn?Math.round(hs/hn):0);lastT=t;hs=hn=0;next++}}
   const t0=pts[0].t?new Date(pts[0].t):null,t1=pts.at(-1).t?new Date(pts.at(-1).t):null,ds=(a,n)=>{const st=Math.max(1,Math.ceil(a.length/n));return a.filter((_,i)=>i%st===0||i===a.length-1).map(p=>[+p.la.toFixed(5),+p.lo.toFixed(5)])};
   const hrs=pts.map(p=>p.hr).filter(Boolean);
-  return {km,sec:t0&&t1?Math.max((t1-t0)/1000,1):0,route:ds(pts,300),thumb:ds(pts,40).map(p=>[+p[0].toFixed(4),+p[1].toFixed(4)]),splits,hr:hrs.length?Math.round(hrs.reduce((a,b)=>a+b,0)/hrs.length):0,date:t0?ymd(t0):TODAY,time:t0?pad(t0.getHours())+':'+pad(t0.getMinutes()):'19:00'};
+  /* 케이던스: 시간 가중 평균(멈춘 점 제외) */
+  let cn=0,cd=0;for(let i=1;i<pts.length;i++){const c=pts[i].cad;if(!c||!pts[i].t||!pts[i-1].t)continue;const dt=Math.min(10,(new Date(pts[i].t)-new Date(pts[i-1].t))/1000);if(dt>0){cn+=c*dt;cd+=dt}}
+  let up=iUp;if(!up){let prev=null;for(const p of pts){if(p.ele==null)continue;if(prev!=null&&p.ele-prev>0)up+=p.ele-prev;prev=p.ele}}
+  return {km:iKm||km,sec:iSec||(t0&&t1?Math.max((t1-t0)/1000,1):0),route:ds(pts,300),thumb:ds(pts,40).map(p=>[+p[0].toFixed(4),+p[1].toFixed(4)]),splits,splitHr,hr:hrs.length?Math.round(hrs.reduce((a,b)=>a+b,0)/hrs.length):0,hrMax:hrs.length?Math.max(...hrs):0,cad:cd?Math.round(cn/cd):0,elev:Math.round(up||0),date:t0?ymd(t0):TODAY,time:t0?pad(t0.getHours())+':'+pad(t0.getMinutes()):'19:00'};
 }
 
 /* 연결 앱에서 공유한 GPX 자동 저장 */
@@ -546,6 +555,7 @@ function runFromGpx(txt){
   if(!(km>0)||!(sec>0))return null;
   const ds=defShoe(S.me),r={id:uid(),who:S.me,date:st?ymd(st):g.date,time:st?pad(st.getHours())+':'+pad(st.getMinutes()):g.time,km:Math.round(km*100)/100,sec:Math.round(sec),hr:(m&&m.hr)||(ok?g.hr:0),kcal:(m&&m.kcal)||Math.round(km*68),thumb:ok?g.thumb:null,splits:ok?g.splits:[],likes:[],cm:[],src:m?'sync':'gpx',wx:null,shoe:ds?ds.id:''};
   if(m)r.hc=m.id;
+  if(ok){r.splitHr=g.splitHr;r.hrMax=g.hrMax;if(g.cad)r.cad=g.cad;if(g.elev)r.elev=g.elev}
   S.runs.push(r);
   if(ok&&!DEMO&&window.Cloud)Cloud.saveRoute(r.id,g.route).catch(e=>console.warn('경로 저장',e));
   runWX(r,ok?g.route[0]:null);
@@ -663,6 +673,7 @@ document.addEventListener('submit',e=>{
   else if(k==='goal'){S.mgoal[TODAY.slice(0,7)]={km:Math.max(1,+v.km||100),half:v.half.trim(),full:v.full.trim()};S.modal=null}
   else if(k==='shoe'){const s={id:uid(),who:S.me,name:v.name.trim(),goal:Math.max(100,+v.goal||600),base:Math.max(0,+v.base||0),def:!!v.def,ret:false};if(s.def||!defShoe(S.me)){S.shoes.forEach(x=>{if(x.who===S.me)x.def=false});s.def=true}S.shoes.push(s);S.modal=null}
   else if(k==='run'){const p=S.pend&&!S.pend.err?S.pend:null,ds=defShoe(S.me),r={id:uid(),who:S.me,date:v.date,time:v.time||'00:00',km:+v.km,sec:Math.round(+v.min*60),hr:+v.hr||(p?p.hr:0),kcal:Math.round(+v.km*68),thumb:p?p.thumb:null,splits:p?p.splits:[],likes:[],cm:[],src:p?'gpx':'manual',wx:null,shoe:ds?ds.id:''};
+    if(p){r.splitHr=p.splitHr;r.hrMax=p.hrMax;r.cad=p.cad;r.elev=p.elev}
     S.runs.push(r);S.pend=null;S.modal={k:'runv',id:r.id};store();
     if(p&&!DEMO&&window.Cloud)Cloud.saveRoute(r.id,p.route).catch(e=>console.warn('경로 저장',e));
     runWX(r,p?p.route[0]:null);askCoach(r);try{render()}catch(e){console.error(e)}
