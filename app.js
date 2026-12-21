@@ -33,7 +33,7 @@ const HOME=(window.GURI_CONFIG&&GURI_CONFIG.home)||{name:'아산',lat:36.79,lon:
 let WX=null;
 const wcode=c=>c<=1?'맑음':c===2?'구름':c<=48?'흐림':(c>=71&&c<=77)||c===85||c===86?'눈':'비';
 async function loadWX(){try{const u=`https://api.open-meteo.com/v1/forecast?latitude=${HOME.lat}&longitude=${HOME.lon}&current=temperature_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FSeoul&forecast_days=1`;const j=await (await fetch(u)).json();WX={t:Math.round(j.current.temperature_2m),f:Math.round(j.current.apparent_temperature),c:wcode(j.current.weather_code),hi:Math.round(j.daily.temperature_2m_max[0]),lo:Math.round(j.daily.temperature_2m_min[0])};if(S&&S.tab==='home'&&!S.modal)render()}catch(e){console.warn('날씨',e)}}
-async function runWX(r,pt){try{const la=pt?pt[0]:HOME.lat,lo=pt?pt[1]:HOME.lon,u=`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=temperature_2m,weather_code&start_date=${r.date}&end_date=${r.date}&timezone=Asia%2FSeoul`;const j=await (await fetch(u)).json(),hh=Math.min(23,+r.time.slice(0,2)||0);r.wx={t:Math.round(j.hourly.temperature_2m[hh]),c:wcode(j.hourly.weather_code[hh])};store();render()}catch(e){console.warn('기록 날씨',e)}}
+async function runWX(r,pt){try{const la=pt?pt[0]:HOME.lat,lo=pt?pt[1]:HOME.lon,old=(new Date(TODAY)-new Date(r.date))/864e5>60,host=old?'archive-api.open-meteo.com/v1/archive':'api.open-meteo.com/v1/forecast',u=`https://${host}?latitude=${la}&longitude=${lo}&hourly=temperature_2m,weather_code&start_date=${r.date}&end_date=${r.date}&timezone=Asia%2FSeoul`;const j=await (await fetch(u)).json(),hh=Math.min(23,+r.time.slice(0,2)||0),t=j.hourly&&j.hourly.temperature_2m[hh];if(t==null)throw new Error(j.reason||'날씨 없음');r.wx={t:Math.round(t),c:wcode(j.hourly.weather_code[hh])};store();render()}catch(e){console.warn('기록 날씨',e)}}
 
 /* 예시 데이터 (주소 뒤에 ?demo 를 붙이면 예시로 열림) */
 function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -412,16 +412,18 @@ function projMulti(rts,w,h,m){
   return rts.map(rt=>rt.map(p=>[ox+(X(p)-x0)*s,oy+(Y(p)-y0)*s]));
 }
 
-/* 지도 타일 (OpenStreetMap 데이터, CARTO 어두운 지도) */
+/* 지도 타일 (OpenStreetMap 데이터) — 웹: CARTO 어두운 지도, 안드로이드 앱: Esri 어두운 회색 지도(CARTO가 앱 요청을 막음) */
+const ESRI=!!window.GuriApp,TILE_ATTR=ESRI?'© Esri © OpenStreetMap':'© OpenStreetMap © CARTO';
+const tileUrl=(z,x,y)=>ESRI?`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${y}/${x}`:`https://${'abcd'[(x+y)&3]}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}@2x.png`;
 let noTiles=false;
 const lon2x=(lon,z)=>(lon+180)/360*256*2**z,lat2y=(lat,z)=>{const r=lat*Math.PI/180;return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*256*2**z};
 function loadImg(u){return new Promise(res=>{const i=new Image();i.crossOrigin='anonymous';const t=setTimeout(()=>res(null),6000);i.onload=()=>{clearTimeout(t);res(i)};i.onerror=()=>{clearTimeout(t);res(null)};i.src=u})}
 async function drawMap(c,rts,fit,m,tile){
-  const all=rts.flat(),[fx,fy,fw,fh]=fit;let z=17;
+  const all=rts.flat(),[fx,fy,fw,fh]=fit;let z=ESRI?16:17;
   for(;z>3;z--){const xs=all.map(p=>lon2x(p[1],z)),ys=all.map(p=>lat2y(p[0],z));if(Math.max(...xs)-Math.min(...xs)<=fw-2*m&&Math.max(...ys)-Math.min(...ys)<=fh-2*m)break}
   const xs=all.map(p=>lon2x(p[1],z)),ys=all.map(p=>lat2y(p[0],z)),cx=(Math.max(...xs)+Math.min(...xs))/2,cy=(Math.max(...ys)+Math.min(...ys))/2,ox=fx+fw/2-cx,oy=fy+fh/2-cy;
   if(tile){const [tx0,ty0,tw,th,rad]=tile,n=2**z,jobs=[];
-    for(let X=Math.floor((tx0-ox)/256);X<=Math.floor((tx0+tw-ox)/256);X++)for(let Y=Math.floor((ty0-oy)/256);Y<=Math.floor((ty0+th-oy)/256);Y++){if(Y<0||Y>=n)continue;const xx=((X%n)+n)%n;jobs.push(loadImg(`https://${'abcd'[(X+Y)&3]}.basemaps.cartocdn.com/dark_all/${z}/${xx}/${Y}@2x.png`).then(img=>({img,X,Y})))}
+    for(let X=Math.floor((tx0-ox)/256);X<=Math.floor((tx0+tw-ox)/256);X++)for(let Y=Math.floor((ty0-oy)/256);Y<=Math.floor((ty0+th-oy)/256);Y++){if(Y<0||Y>=n)continue;const xx=((X%n)+n)%n;jobs.push(loadImg(tileUrl(z,xx,Y)).then(img=>({img,X,Y})))}
     const got=await Promise.all(jobs);c.save();rr(c,tx0,ty0,tw,th,rad);c.clip();got.forEach(({img,X,Y})=>{if(img)c.drawImage(img,X*256+ox,Y*256+oy,256,256)});c.restore()}
   return rts.map(rt=>rt.map(p=>[lon2x(p[1],z)+ox,lat2y(p[0],z)+oy]));
 }
@@ -447,7 +449,7 @@ async function makeCard(runs){
       c.fillStyle='#fff';c.beginPath();c.arc(pt[0][0],pt[0][1],photo?11:15,0,7);c.fill();
       c.fillStyle=col;c.beginPath();c.arc(pt.at(-1)[0],pt.at(-1)[1],photo?11:15,0,7);c.fill();c.strokeStyle='#fff';c.lineWidth=5;c.stroke();});
   }
-  if(tileUsed){c.textAlign='right';c.textBaseline='alphabetic';c.font=`500 17px ${KR}`;c.fillStyle='rgba(255,255,255,.45)';c.fillText('© OpenStreetMap © CARTO',W-24,H-22);c.textAlign='left'}
+  if(tileUsed){c.textAlign='right';c.textBaseline='alphabetic';c.font=`500 17px ${KR}`;c.fillStyle='rgba(255,255,255,.45)';c.fillText(TILE_ATTR,W-24,H-22);c.textAlign='left'}
   // 상단
   c.textBaseline='middle';c.textAlign='center';
   c.fillStyle='#ff6b1a';rr(c,64,64,190,64,32);c.fill();c.fillStyle='#fff';c.font=`700 36px ${KR}`;c.fillText('오운완',159,97);
@@ -504,7 +506,7 @@ function owTab(){
 <div class="sg2" style="margin-top:12px"><button data-a="fmt" data-v="feed" class="${S.fmt==='feed'?'on':''}">피드 4:5</button><button data-a="fmt" data-v="story" class="${S.fmt==='story'?'on':''}">스토리 9:16</button></div>
 <div class="tagsel">${[...new Set(sel.runs.map(r=>r.who))].map(w=>{const k=(S.owTag||[])[w]||'title';return `<div class="tsr"><span class="tsn">${dot(w)}${nm(w)} 옆에</span><div class="tsb">${[['title','칭호'],['nick','AI 별명'],['none','없음']].map(([v,t])=>`<button data-a="owtag" data-w="${w}" data-v="${v}" class="${k===v?'on':''}"${v==='title'&&!tName(w)||v==='nick'&&!nkNow(w)?' disabled':''}>${t}</button>`).join('')}</div></div>`}).join('')}</div><div class="acts"><label class="file" for="ph"><input id="ph" type="file" accept="image/*">${photo?'사진 바꾸기':'오늘 찍은 사진 넣기'}</label>${photo?`<button class="btn ghost" data-a="nophoto">사진 빼기</button>`:''}<div class="two"><button class="btn pri" data-a="save" ${cardURL?'':'disabled'}>저장</button><button class="btn ghost" data-a="share" ${cardURL?'':'disabled'}>공유</button></div></div>
 <div class="toast" id="toast"></div></section>
-<p class="note">지도: © OpenStreetMap © CARTO</p>`;
+<p class="note">지도: ${TILE_ATTR}</p>`;
 }
 
 function render(){
@@ -518,7 +520,7 @@ function render(){
   initMap();
 }
 let lmap=null;
-async function initMap(){const el=document.getElementById('lmap');if(lmap){lmap.remove();lmap=null}if(!el||!window.L)return;const id=el.dataset.id,who=+el.dataset.who,r=S.runs.find(x=>x.id===id);const rt=(await (window.Cloud&&!DEMO?Cloud.getRoute(id).catch(()=>null):null))||r?.thumb;const el2=document.getElementById('lmap');if(!rt||rt.length<2||!el2||el2.dataset.id!==id)return;el2.innerHTML='';lmap=L.map(el2,{zoomControl:false,attributionControl:true});L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap © CARTO',subdomains:'abcd',maxZoom:19}).addTo(lmap);const pl=L.polyline(rt,{color:COL[who],weight:4}).addTo(lmap);L.circleMarker(rt[0],{radius:5,color:'#fff',fillColor:'#fff',fillOpacity:1}).addTo(lmap);L.circleMarker(rt.at(-1),{radius:5,color:'#111',fillColor:COL[who],fillOpacity:1}).addTo(lmap);lmap.fitBounds(pl.getBounds(),{padding:[20,20]})}
+async function initMap(){const el=document.getElementById('lmap');if(lmap){lmap.remove();lmap=null}if(!el||!window.L)return;const id=el.dataset.id,who=+el.dataset.who,r=S.runs.find(x=>x.id===id);const rt=(await (window.Cloud&&!DEMO?Cloud.getRoute(id).catch(()=>null):null))||r?.thumb;const el2=document.getElementById('lmap');if(!rt||rt.length<2||!el2||el2.dataset.id!==id)return;el2.innerHTML='';lmap=L.map(el2,{zoomControl:false,attributionControl:true});(ESRI?L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{attribution:TILE_ATTR,maxNativeZoom:16,maxZoom:19}):L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:TILE_ATTR,subdomains:'abcd',maxZoom:19})).addTo(lmap);const pl=L.polyline(rt,{color:COL[who],weight:4}).addTo(lmap);L.circleMarker(rt[0],{radius:5,color:'#fff',fillColor:'#fff',fillOpacity:1}).addTo(lmap);L.circleMarker(rt.at(-1),{radius:5,color:'#111',fillColor:COL[who],fillOpacity:1}).addTo(lmap);lmap.fitBounds(pl.getBounds(),{padding:[20,20]})}
 
 /* GPX */
 /* GPX */
@@ -550,6 +552,7 @@ function runFromGpx(txt){
   return r;
 }
 /* 안드로이드 앱(구리네 러닝) 연결 */
+if(window.GuriApp){window.addEventListener('error',e=>{try{flash('오류: '+(e.message||'')+' ('+(e.lineno||'')+')')}catch(x){}});window.addEventListener('unhandledrejection',e=>{const m=String(e.reason&&(e.reason.message||e.reason)||'');if(!/network|fetch|Failed to/i.test(m))try{flash('오류: '+m.slice(0,120))}catch(x){}})}
 const NATIVE=window.GuriApp||null;
 let hcState='',syncBusy=false,lastSync=0;
 function nativeSync(force){if(!NATIVE||!S||DEMO)return;if(!window.Cloud||Cloud.status!=='ready')return;if(syncBusy||(!force&&Date.now()-lastSync<20000))return;syncBusy=true;lastSync=Date.now();try{NATIVE.sync(JSON.stringify(S.runs.filter(r=>r.hc).map(r=>r.hc)))}catch(e){syncBusy=false}}
@@ -660,9 +663,9 @@ document.addEventListener('submit',e=>{
   else if(k==='goal'){S.mgoal[TODAY.slice(0,7)]={km:Math.max(1,+v.km||100),half:v.half.trim(),full:v.full.trim()};S.modal=null}
   else if(k==='shoe'){const s={id:uid(),who:S.me,name:v.name.trim(),goal:Math.max(100,+v.goal||600),base:Math.max(0,+v.base||0),def:!!v.def,ret:false};if(s.def||!defShoe(S.me)){S.shoes.forEach(x=>{if(x.who===S.me)x.def=false});s.def=true}S.shoes.push(s);S.modal=null}
   else if(k==='run'){const p=S.pend&&!S.pend.err?S.pend:null,ds=defShoe(S.me),r={id:uid(),who:S.me,date:v.date,time:v.time||'00:00',km:+v.km,sec:Math.round(+v.min*60),hr:+v.hr||(p?p.hr:0),kcal:Math.round(+v.km*68),thumb:p?p.thumb:null,splits:p?p.splits:[],likes:[],cm:[],src:p?'gpx':'manual',wx:null,shoe:ds?ds.id:''};
-    S.runs.push(r);S.pend=null;S.modal={k:'runv',id:r.id};store();render();
+    S.runs.push(r);S.pend=null;S.modal={k:'runv',id:r.id};store();
     if(p&&!DEMO&&window.Cloud)Cloud.saveRoute(r.id,p.route).catch(e=>console.warn('경로 저장',e));
-    runWX(r,p?p.route[0]:null);askCoach(r);
+    runWX(r,p?p.route[0]:null);askCoach(r);try{render()}catch(e){console.error(e)}
     const mine=S.runs.filter(x=>x.who===S.me).length,last=(S.nk[S.me]||[])[0];if(!last||mine%3===0)setTimeout(()=>askNick(S.me),4000);return}
   store();render();
 });

@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="lib/leaflet.css">
 <title>구리네 러닝</title>
 <meta name="description" content="두 사람이 함께 쓰는 커플 러닝 앱 시험판입니다. 월간 목표 막대, 합동·개인 주간 미션 자동 판정, 칭호 도감과 AI 주간 별명, 한 달 캘린더의 기록·날씨·계획, 오운완 카드 이미지, 러닝화 마일리지를 관리합니다. 검정 바탕에 주황 포인트의 휴대폰용 스포츠 앱 디자인입니다.">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -228,7 +228,7 @@ nav button.on::before{content:"";position:absolute;top:-1px;left:28%;right:28%;h
 .cf button{border-radius:999px;padding:0 14px;background:#ffffff12;font-size:13px;font-weight:600}
 .rc{display:flex;gap:12px;align-items:center;background:var(--soft);border-radius:16px;padding:11px;width:100%;text-align:left;margin-bottom:8px}
 .rt{width:60px;height:60px;border-radius:12px;background:#0b0b0c;flex:none;overflow:hidden}
-.rt svg,.map svg{width:100%;height:100%;display:block}
+.rt svg,.map>svg{width:100%;height:100%;display:block}
 .rc .k{font-size:24px;font-weight:800;line-height:1.15}
 .rc .m{font-size:12px;color:var(--mute);display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .rc .m svg{width:14px;height:14px}
@@ -309,9 +309,9 @@ form.f input,form.f select,select.sel{width:100%;border:1px solid #ffffff1a;bord
 .note{font-size:11px;color:var(--dim);margin:2px 4px 12px;line-height:1.5}
 </style>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="firebase-config.js?v=4"></script>
-<script type="module" src="cloud.js?v=4"></script>
-<script src="app.js?v=4" defer></script>
+<script src="lib/leaflet.js"></script>
+<script src="firebase-config.js?v=5"></script>
+<script type="module" src="cloud.js?v=5"></script>
+<script src="app.js?v=5" defer></script>
 </body>
 </html>
