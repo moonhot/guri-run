@@ -200,6 +200,7 @@ nav button.on::before{content:"";position:absolute;top:-1px;left:28%;right:28%;h
 .ov{position:fixed;inset:0;background:#000b;z-index:9;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:#121214;border-radius:24px 24px 0 0;width:100%;max-width:480px;max-height:92vh;overflow:auto;padding:8px 16px calc(22px + env(safe-area-inset-bottom));animation:up .22s ease;border-top:1px solid var(--line);position:relative}
 .sheet::before{content:"";display:block;width:36px;height:4px;border-radius:9px;background:#ffffff26;margin:0 auto 8px}
+.sheet.still{animation:none}
 @keyframes up{from{transform:translateY(30px);opacity:0}}
 .sh{display:flex;align-items:center;gap:8px;margin:2px 0 10px}
 .sh h2{font-size:18px;flex:1;display:flex;align-items:center;flex-wrap:wrap}
@@ -317,8 +318,8 @@ form.f input,form.f select,select.sel{width:100%;border:1px solid #ffffff1a;bord
 </style>
 
 <script src="lib/leaflet.js"></script>
-<script src="firebase-config.js?v=7"></script>
-<script type="module" src="cloud.js?v=7"></script>
-<script src="app.js?v=7" defer></script>
+<script src="firebase-config.js?v=8"></script>
+<script type="module" src="cloud.js?v=8"></script>
+<script src="app.js?v=8" defer></script>
 </body>
 </html>

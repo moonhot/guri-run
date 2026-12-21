@@ -373,7 +373,8 @@ function planCard(p){
 <div class="re"><button data-a="re" data-id="${p.id}" data-v="up" class="${p.re[S.me]==='up'?'on':''}">👍 좋아요</button><button data-a="re" data-id="${p.id}" data-v="down" class="${p.re[S.me]==='down'?'on':''}">👎 싫어요</button><span class="vs">${[0,1].map(i=>`${dot(i)}${p.re[i]==='up'?'👍':p.re[i]==='down'?'👎':'–'}`).join(' ')}</span>${p.who===S.me?`<button class="del" data-a="delplan" data-id="${p.id}">삭제</button>`:''}</div>${cms(p,'plan')}</div>`;
 }
 const runCard=r=>`<button class="rc" data-a="runv" data-id="${r.id}"><span class="rt">${routeSvg(r.thumb,100,100,COL[r.who],6)}</span><span style="flex:1"><span class="m">${dot(r.who)}${nm(r.who)} · ${esc(r.time)}${r.wx?` · ${WXI[r.wx.c]||''}${r.wx.t}°`:''}</span><div class="k num">${r.km.toFixed(2)} km</div><span class="m"><span class="num">${fmtT(r.sec)} · ${paceS(r.sec,r.km)}/km</span> · ♥ ${r.likes.length}</span>${r.coach?`<span class="cc">${esc(r.coach.fb)}</span>`:''}</span></button>`;
-const sheet=(title,body,back)=>`<div class="ov" data-a="bg"><div class="sheet" role="dialog" aria-label="${esc(title.replace(/<[^>]+>/g,''))}"><div class="sh">${back?`<button class="x" data-a="${back.a}" data-d="${back.d||''}" data-id="${back.id||''}" aria-label="뒤로">‹</button>`:''}<h2>${title}</h2><button class="x" data-a="close" aria-label="닫기">✕</button></div>${body}</div></div>`;
+let STILL=false,lastMK="";
+const sheet=(title,body,back)=>`<div class="ov${STILL?' still':''}" data-a="bg"><div class="sheet${STILL?' still':''}" role="dialog" aria-label="${esc(title.replace(/<[^>]+>/g,''))}"><div class="sh">${back?`<button class="x" data-a="${back.a}" data-d="${back.d||''}" data-id="${back.id||''}" aria-label="뒤로">‹</button>`:''}<h2>${title}</h2><button class="x" data-a="close" aria-label="닫기">✕</button></div>${body}</div></div>`;
 function modal(){
   const m=S.modal;if(!m)return '';
   if(m.k==='acct')return sheet('내 계정',`<div class="lbl">${esc(window.Cloud&&Cloud.user?Cloud.user.email:'예시 모드')}</div><p class="note" style="margin:10px 0">${dot(S.me)}${nm(S.me)}(으)로 쓰고 있어요. 구리네 냉장고와 같은 계정이에요.</p><form class="f" data-f="maxhr" style="margin-top:6px"><label for="mxh">최대 심박수 (심박수 구간 기준)</label><div class="two"><div><input id="mxh" name="v" type="number" min="120" max="230" value="${maxHr(S.me)}"></div><div><button class="btn ghost" style="width:100%">저장</button></div></div><p class="lbl" style="margin-top:6px">삼성 헬스 → 심박수 구간에 나오는 '최대' 숫자를 넣으면 같은 구간으로 맞춰져요.</p></form>
@@ -452,10 +453,11 @@ async function makeCard(runs){
   const tg=c.createLinearGradient(0,0,0,260);tg.addColorStop(0,'rgba(0,0,0,.5)');tg.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=tg;c.fillRect(0,0,W,260);
   // 경로
   if(withR.length){
-    if(photo){const bw=400,bh=400,bx=W-bw-64,by=150;c.fillStyle='rgba(12,13,16,.6)';rr(c,bx,by,bw,bh,40);c.fill();P=await drawMap(c,withR.map(r=>r._rt),[bx,by,bw,bh],56,useT?[bx,by,bw,bh,40]:null);if(useT){tileUsed=true;c.fillStyle='rgba(10,10,12,.25)';rr(c,bx,by,bw,bh,40);c.fill()}c.strokeStyle='rgba(255,255,255,.2)';c.lineWidth=2;rr(c,bx,by,bw,bh,40);c.stroke()}
+    if(photo){const pos=S.owPos||'tr',bw=270,bh=270,bx=pos==='tl'?60:W-bw-60,by=165;P=pos==='off'?[]:await drawMap(c,withR.map(r=>r._rt),[bx,by,bw,bh],16,null)}
     P.forEach((pt,k)=>{const col=COL[withR[k].who],lw=(photo?10:14)*(duo?(k?.8:1.1):1);
       c.lineJoin=c.lineCap='round';
       const path=()=>{c.beginPath();pt.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]))};
+      if(photo){c.strokeStyle='rgba(0,0,0,.5)';c.lineWidth=lw+9;path();c.stroke()}
       if(duo||!photo){c.shadowColor=col;c.shadowBlur=26;c.strokeStyle=col;c.lineWidth=lw;path();c.stroke();c.shadowBlur=0}
       else{c.shadowColor=col;c.shadowBlur=30;c.strokeStyle='#fff';c.lineWidth=lw;path();c.stroke();c.shadowBlur=0}
       c.fillStyle='#fff';c.beginPath();c.arc(pt[0][0],pt[0][1],photo?11:15,0,7);c.fill();
@@ -499,7 +501,7 @@ function owSel(){
 }
 async function refreshCard(){
   const sel=owSel();if(!sel)return;
-  const key=[S.ow.d,sel.m,S.fmt,photoId,S.equip.join(),(S.owTag||[]).join(),JSON.stringify([nkNow(0),nkNow(1)])].join('|');if(key===cardKey)return;cardKey=key;
+  const key=[S.ow.d,sel.m,S.fmt,photoId,S.owPos,S.equip.join(),(S.owTag||[]).join(),JSON.stringify([nkNow(0),nkNow(1)])].join('|');if(key===cardKey)return;cardKey=key;
   for(const r of sel.runs)r._rt=(!DEMO&&window.Cloud?await Cloud.getRoute(r.id).catch(()=>null):null)||r.thumb||null;
   let cv=await makeCard(sel.runs);
   if(key!==cardKey)return;
@@ -516,7 +518,7 @@ function owTab(){
 <div class="opts">${both?`<button class="opt${m==='duo'?' on':''}" data-a="owm" data-v="duo"><i class="pd p0"></i><i class="pd p1" style="margin-left:-9px"></i>둘이 함께</button>`:''}${rs.map(r=>`<button class="opt${m===r.id?' on':''}" data-a="owm" data-v="${r.id}">${dot(r.who)}${nm(r.who)}&nbsp;<span class="num">${r.km.toFixed(1)}km</span></button>`).join('')}</div></section>
 <section class="card"><img class="cardimg" id="cimg" alt="오운완 카드 미리보기" src="${cardURL}">
 <div class="sg2" style="margin-top:12px"><button data-a="fmt" data-v="feed" class="${S.fmt==='feed'?'on':''}">피드 4:5</button><button data-a="fmt" data-v="story" class="${S.fmt==='story'?'on':''}">스토리 9:16</button></div>
-<div class="tagsel">${[...new Set(sel.runs.map(r=>r.who))].map(w=>{const k=(S.owTag||[])[w]||'title';return `<div class="tsr"><span class="tsn">${dot(w)}${nm(w)} 옆에</span><div class="tsb">${[['title','칭호'],['nick','AI 별명'],['none','없음']].map(([v,t])=>`<button data-a="owtag" data-w="${w}" data-v="${v}" class="${k===v?'on':''}"${v==='title'&&!tName(w)||v==='nick'&&!nkNow(w)?' disabled':''}>${t}</button>`).join('')}</div></div>`}).join('')}</div><div class="acts"><label class="file" for="ph"><input id="ph" type="file" accept="image/*">${photo?'사진 바꾸기':'오늘 찍은 사진 넣기'}</label>${photo?`<button class="btn ghost" data-a="nophoto">사진 빼기</button>`:''}<div class="two"><button class="btn pri" data-a="save" ${cardURL?'':'disabled'}>저장</button><button class="btn ghost" data-a="share" ${cardURL?'':'disabled'}>공유</button></div></div>
+<div class="tagsel">${[...new Set(sel.runs.map(r=>r.who))].map(w=>{const k=(S.owTag||[])[w]||'title';return `<div class="tsr"><span class="tsn">${dot(w)}${nm(w)} 옆에</span><div class="tsb">${[['title','칭호'],['nick','AI 별명'],['none','없음']].map(([v,t])=>`<button data-a="owtag" data-w="${w}" data-v="${v}" class="${k===v?'on':''}"${v==='title'&&!tName(w)||v==='nick'&&!nkNow(w)?' disabled':''}>${t}</button>`).join('')}</div></div>`}).join('')}</div>${photo?`<div class="tsr" style="margin-top:8px"><span class="tsn">경로 위치</span><div class="tsb">${[['tr','오른쪽 위'],['tl','왼쪽 위'],['off','빼기']].map(([v,t])=>`<button data-a="owpos" data-v="${v}" class="${(S.owPos||'tr')===v?'on':''}">${t}</button>`).join('')}</div></div>`:''}<div class="acts"><label class="file" for="ph"><input id="ph" type="file" accept="image/*">${photo?'사진 바꾸기':'오늘 찍은 사진 넣기'}</label>${photo?`<button class="btn ghost" data-a="nophoto">사진 빼기</button>`:''}<div class="two"><button class="btn pri" data-a="save" ${cardURL?'':'disabled'}>저장</button><button class="btn ghost" data-a="share" ${cardURL?'':'disabled'}>공유</button></div></div>
 <div class="toast" id="toast"></div></section>
 <p class="note">지도: ${TILE_ATTR}</p>`;
 }
@@ -527,7 +529,9 @@ function render(){
   $('#mebox').innerHTML=`<button class="me" data-a="me" aria-label="내 계정">${dot(S.me)}${nm(S.me)}${nkNow(S.me)?`<span class="tb">${esc(nkNow(S.me).nick)}</span>`:''}</button>`;
   $('#nav').innerHTML=[['home','홈'],['cal','캘린더'],['ch','도전'],['ow','오운완'],['shoe','러닝화']].map(([k,t])=>`<button data-a="tab" data-t="${k}" class="${S.tab===k?'on':''}" aria-label="${t}">${IC[k]}${t}</button>`).join('');
   if(GATE){app.innerHTML=GATE;return}
+  const mk=S.modal?JSON.stringify(S.modal):'',osh=document.querySelector('.sheet'),ost=osh?osh.scrollTop:0,wy=window.scrollY;STILL=!!mk&&mk===lastMK;lastMK=mk;
   app.innerHTML=(S.tab==='cal'?calTab():S.tab==='ch'?chTab():S.tab==='ow'?owTab():S.tab==='shoe'?shoeTab():home())+modal();
+  if(STILL){const nsh=document.querySelector('.sheet');if(nsh)nsh.scrollTop=ost;window.scrollTo(0,wy)}
   if(S.tab==='ow')refreshCard();
   initMap();fillChart();
 }
@@ -692,6 +696,7 @@ document.addEventListener('click',async e=>{
   else if(a==='owd'){S.ow={d:b.dataset.d,m:null};photo=null;photoId++}
   else if(a==='owm'){S.ow.m=b.dataset.v}
   else if(a==='fmt'){S.fmt=b.dataset.v}
+  else if(a==='owpos'){S.owPos=b.dataset.v}
   else if(a==='nophoto'){photo=null;photoId++}
   else if(a==='addplan')S.modal={k:'plan',d:b.dataset.d||TODAY};
   else if(a==='addrun'){S.modal={k:'run',d:b.dataset.d||TODAY};S.pend=null}
